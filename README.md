@@ -1,0 +1,37 @@
+# pyopia-web
+
+[PyOPIA](https://github.com/SINTEF/pyopia) in your browser. No server, no Docker, no install. The analysis runs on your own
+device in [Pyodide](https://pyodide.org) (Python compiled to WebAssembly), and your images stay on it.
+
+A light companion to [pyopia-gui](https://github.com/nimmo-smith-technologies/pyopia-gui), which runs PyOPIA through Docker and
+suits large jobs. Use pyopia-web for quick looks, checking settings, teaching, and laptops, tablets and phones.
+
+Live site (planned): https://nimmosmith.co.uk/pyopia-web/
+
+## Status
+
+Early prototype. A feasibility spike (`spike/`) shows that unmodified PyOPIA 2.19.0 runs in Pyodide 314.0.7 and gives the same
+particle results as native Python on PyOPIA's sample holograms. The web page is next.
+
+## What it does
+
+- Loads the analysis engine once; the browser caches it.
+- Sets PyOPIA's holography parameters from a form or a `config.toml`.
+- Processes PGM, PNG and TIFF files, or zips of them, with progress and resume.
+- Saves a zip with the particle table, size distribution, PyOPIA NetCDF statistics, focused images, settings and software versions.
+- Takes instrument profiles (pixel size, wavelength, file naming) and a separate brand profile (title, logo, colours). Profiles hold data and run no code.
+- Built around PyOPIA pipeline choice: holography first, then SilCam and UVP.
+
+PyOPIA's sample holograms are not bundled. Download `holo_test_data_01.zip` from the
+[PyOPIA sample-data release](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0) and open it in the page.
+
+More in [docs/usage.md](docs/usage.md).
+
+## Licence
+
+Copyright 2026 Nimmo Smith Technologies Limited. GNU Affero General Public License, version 3 or later
+(`AGPL-3.0-or-later`); see [LICENSE](LICENSE). If you modify this software and let others use it over a network, section 13
+requires you to offer them your source. Every page links to this repository. Third-party licences are in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+PyOPIA is by SINTEF Ocean and contributors (BSD-3-Clause). This project is not endorsed by SINTEF.
