@@ -1,0 +1,29 @@
+{
+ "versions": {
+  "python": "3.14.2",
+  "pyopia": "2.19.0",
+  "numpy": "2.4.6",
+  "scipy": "1.18.0",
+  "scikit-image": "0.26.0",
+  "pandas": "3.0.2",
+  "xarray": "2026.2.0"
+ },
+ "rows": [
+  {
+   "file": "001-2043.pgm",
+   "seconds": 0.174
+  },
+  {
+   "file": "001-2044.pgm",
+   "seconds": 14.19
+  },
+  {
+   "file": "001-2055.pgm",
+   "seconds": 8.841
+  }
+ ],
+ "total_seconds": 27.31,
+ "load_seconds": 10.629,
+ "wasm_heap_mb": 1828,
+ "pyodide": "314.0.7"
+}
