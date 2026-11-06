@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited
+"""Repository checks that hold while the site is still a placeholder."""
+import hashlib
+import pathlib
+import re
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+REPO_URL = 'https://github.com/nimmo-smith-technologies/pyopia-web'
+# SHA-256 of the unmodified AGPL-3.0 text from the SPDX licence list (AGPL-3.0-or-later.txt)
+AGPL_SHA256 = 'd8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee'
+
+
+def test_licence_text_is_unmodified():
+    assert hashlib.sha256((ROOT / 'LICENSE').read_bytes()).hexdigest() == AGPL_SHA256
+
+
+def test_every_page_links_to_the_repository_at_the_top():
+    pages = list((ROOT / 'site').rglob('*.html'))
+    assert pages, 'site/ has no pages'
+    for page in pages:
+        body = page.read_text(encoding='utf-8').split('<body', 1)[1]
+        first_link = re.search(r'<a [^>]*href="([^"]+)"', body)
+        assert first_link and first_link.group(1) == REPO_URL, page
+
+
+def test_every_page_has_a_canonical_link():
+    for page in (ROOT / 'site').rglob('*.html'):
+        assert 'rel="canonical"' in page.read_text(encoding='utf-8'), page
+
+
+def test_site_loads_nothing_from_other_origins():
+    for page in (ROOT / 'site').rglob('*.html'):
+        text = page.read_text(encoding='utf-8')
+        assert not re.search(r'<(?:script|img|iframe|source|audio|video)[^>]*\ssrc="(?:https?:)?//', text), page
+        for link in re.findall(r'<link\s[^>]*>', text):
+            if 'rel="canonical"' not in link:
+                assert not re.search(r'href="(?:https?:)?//', link), (page, link)

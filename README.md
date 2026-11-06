@@ -35,3 +35,8 @@ requires you to offer them your source. Every page links to this repository. Thi
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 PyOPIA is by SINTEF Ocean and contributors (BSD-3-Clause). This project is not endorsed by SINTEF.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) (commits are signed off under the DCO), the [Code of Conduct](CODE_OF_CONDUCT.md) and
+[SECURITY.md](SECURITY.md).
