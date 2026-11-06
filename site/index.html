@@ -7,10 +7,114 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pyopia-web</title>
 <link rel="canonical" href="https://nimmosmith.co.uk/pyopia-web/">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<p><a href="https://github.com/nimmo-smith-technologies/pyopia-web">Source code on GitHub</a></p>
-<h1>pyopia-web</h1>
-<p>PyOPIA in your browser. Under construction.</p>
+<header class="top">
+  <a class="repo" href="https://github.com/nimmo-smith-technologies/pyopia-web">Source code on GitHub</a>
+  <h1>pyopia-web</h1>
+  <p class="muted">PyOPIA in your browser</p>
+</header>
+<main>
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <details class="card" id="engine" open>
+    <summary><h2>PyOPIA engine</h2> <span class="muted" id="enginestate">Not loaded.</span></summary>
+    <p class="top10">The analysis runs PyOPIA's own Python code inside the browser. The engine downloads the first time you load it, and the browser keeps it.</p>
+    <p class="muted" id="gatehint">Load PyOPIA to use the settings, files and processing below.</p>
+    <p class="muted" id="browserinfo"></p>
+    <div class="row"><button type="button" id="load">Load PyOPIA</button><button type="button" id="stop" class="secondary" hidden>Unload</button></div>
+    <progress id="bar" hidden></progress>
+    <p class="muted" id="dlinfo" role="status" hidden></p>
+    <pre class="log" id="log" hidden></pre>
+    <dl id="timings" hidden></dl>
+  </details>
+
+
+  <section class="card" id="recovered" aria-labelledby="h-rec" hidden>
+    <h2 id="h-rec">Saved results from an earlier run</h2>
+    <p id="recinfo"></p>
+    <div class="row"><button type="button" id="recshow">Show</button><button type="button" id="recresume" class="secondary" hidden disabled>Resume</button><button type="button" id="recsave" class="secondary">Save zip</button><button type="button" id="recdiscard" class="secondary">Discard</button></div>
+    <p class="muted" id="recmsg" role="status"></p>
+    <p class="muted">Kept in this browser only, by the autosave. Discard removes it.</p>
+  </section>
+
+
+  <div id="gated" inert>
+  <details class="card" id="settings">
+    <summary><h2>Settings</h2> <span class="muted" id="setsummary"></span></summary>
+    <div id="fields"></div>
+    <p id="derived" class="muted" role="status"></p>
+
+    <details class="sub" id="memtest">
+      <summary>Memory test</summary>
+      <p>Reconstructs a synthetic hologram (1600 × 1200 pixels) with more and more depth planes, finds the particles, and records the time and the memory used.
+         If the browser runs out of memory the page restarts, and when it comes back it tells you which size failed.</p>
+      <div class="row" id="rungs">
+        <label><input type="checkbox" value="11" checked> 11</label>
+        <label><input type="checkbox" value="21" checked> 21</label>
+        <label><input type="checkbox" value="41" checked> 41</label>
+        <span class="muted">planes</span>
+      </div>
+      <div class="row" id="rungs2">
+        <label><input type="checkbox" value="51"> 51</label>
+        <label><input type="checkbox" value="101"> 101</label>
+        <span class="muted">more planes: these use a lot of memory, and the page may restart where the browser runs out</span>
+      </div>
+      <div class="row"><button type="button" id="ladder" disabled>Run the test</button><button type="button" id="clearres" class="secondary">Clear results</button></div>
+      <p class="muted" id="devmem" role="status" hidden></p>
+      <div class="scroll"><table id="ladtab" hidden><thead><tr><th>Planes</th><th>Stack</th><th>Heap</th><th>Per plane</th><th>Focus</th><th>Total</th><th>Particles</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+      <p class="muted">A plain-text summary of this browser and the runs above.</p>
+      <div class="row"><button type="button" id="copy" class="secondary">Copy</button></div>
+      <textarea id="summary" readonly aria-label="Summary of results"></textarea>
+    </details>
+  </details>
+
+  <section class="card" aria-labelledby="h-files">
+    <h2 id="h-files">Files</h2>
+    <div id="localbox" class="bottom10">
+      <div class="row"><button type="button" id="pick" class="secondary">Choose files…</button><input type="file" id="picker" multiple accept=".pgm,.tif,.tiff,.png,.zip" hidden></div>
+      <p class="muted" id="localinfo">Choose hologram images (PGM, TIFF or PNG), or zip files of them. The files are read here and go nowhere else. PyOPIA's sample holograms: download <code>holo_test_data_01.zip</code> from the <a href="https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0" rel="noopener">PyOPIA sample-data release</a> and choose it here.</p>
+    </div>
+    <div class="fields">
+      <label class="field"><span>From file</span><input type="number" id="from" min="1" step="1" value="1"></label>
+      <label class="field"><span>To file</span><input type="number" id="to" min="1" step="1" value="12"></label>
+    </div>
+    <p class="muted top10" id="filesinfo"></p>
+  </section>
+
+  <section class="card" aria-labelledby="h-proc">
+    <h2 id="h-proc">Process</h2>
+    <div class="row"><button type="button" id="process">Process</button><button type="button" id="resumehere" class="secondary" hidden>Resume the stopped run</button><button type="button" id="cancel" class="secondary" hidden>Stop after this file</button></div>
+    <progress id="pbar" hidden></progress>
+    <p id="procinfo" role="status" class="muted"></p>
+    <p class="muted" id="autosave" role="status" hidden></p>
+    <p id="procerr" class="bad" role="alert" hidden></p>
+  </section>
+
+  </div>
+
+  <section class="card" id="results" aria-labelledby="h-res" hidden>
+    <h2 id="h-res">Results</h2>
+    <p id="resnote" class="muted" hidden></p>
+    <dl id="sumdl"></dl>
+    <h3>Size distribution</h3>
+    <div id="chart"></div>
+    <details class="sub"><summary>Each file</summary><div class="scroll top8"><table id="filetab"><thead><tr><th>#</th><th>File</th><th>Use</th><th>Particles</th><th>Time</th></tr></thead><tbody></tbody></table></div></details>
+    <h3>Focused image</h3>
+    <div class="row"><label>File <select id="imgsel"></select></label></div>
+    <img id="focimg" alt="The focused particles of the selected hologram" hidden>
+    <p class="muted" id="imgcap"></p>
+    <h3>Save</h3>
+    <div class="row"><button type="button" id="saveall">Save everything (zip)</button><button type="button" id="savepart" class="secondary">Particles (CSV)</button><button type="button" id="savesize" class="secondary">Size distribution (CSV)</button></div>
+    <p class="muted" id="savemsg" role="status"></p>
+    <p class="muted">The zip holds the particle table, the size distribution, PyOPIA's NetCDF stats file, the focused images, the settings used, a summary, and a record of the software and pipeline behind the numbers (processing.json).</p>
+  </section>
+</main>
+<footer><p>pyopia-web is free software (AGPL-3.0-or-later), copyright 2026 Nimmo Smith Technologies Limited. Source code: <a id="footersource" href="https://github.com/nimmo-smith-technologies/pyopia-web">github.com/nimmo-smith-technologies/pyopia-web</a>. It runs <a href="https://github.com/SINTEF/pyopia" rel="noopener">PyOPIA</a> with <a href="https://pyodide.org" rel="noopener">Pyodide</a>. For large jobs use <a href="https://github.com/nimmo-smith-technologies/pyopia-gui" rel="noopener">pyopia-gui</a>.</p></footer>
+<script src="schema.js"></script>
+<script src="analysis.js"></script>
 </body>
 </html>

@@ -65,7 +65,7 @@ Use the comment style of the file's language. The first header line of a file al
 Run before you open a pull request:
 
 ```
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt -r requirements-test.txt
 flake8
 python tools/check_headers.py
 pytest

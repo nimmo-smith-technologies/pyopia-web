@@ -1,0 +1,759 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited
+"use strict";
+// The analysis page: settings, a choice of files, PyOPIA's holography pipeline run over them in the browser (Python in WebAssembly,
+// see analysis-worker.js and pysrc/pyopia_web.py), a results summary, and saving the outputs.
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;
+  const rel = (p) => new URL(p, SCRIPT_URL).href;
+  const IMG = { w: 1600, h: 1200 };         // image size assumed for memory estimates and the memory test until the files say otherwise
+  const KEYS = { run: "pyopia-web.running", res: "pyopia-web.results", init: "pyopia-web.init", batch: "pyopia-web.batch" };
+  const SETTINGS_KEY = "pyopia-web.settings";
+  let worker = null, nextId = 1, ready = false, busy = false, loading = null;
+  const pending = new Map();
+  let init = null;                  // timings of the load
+  let results = [];                 // finished memory-test rungs, kept for the tab so a restart does not lose them
+  let outputs = null;               // the saved-file blobs of the last run
+
+  // browser storage can be missing or refuse writes, so every use is guarded and the page works without it
+  const webStore = (storage) => ({
+    get: (k) => { try { return JSON.parse(storage().getItem(k)); } catch (e) { return null; } },
+    set: (k, v) => { try { storage().setItem(k, JSON.stringify(v)); } catch (e) { /* not kept */ } },
+    del: (k) => { try { storage().removeItem(k); } catch (e) { /* not kept */ } },
+  });
+  const store = webStore(() => sessionStorage), local = webStore(() => localStorage);
+  const stem = (name) => name.replace(/\.[^.]+$/, "");
+  const pyopiaVersion = (v) => `${v.pyopia || "unknown"}${v.source ? " (" + v.source + ")" : ""}`;
+  const notice = (text) => { $("notice").hidden = !text; $("notice").textContent = text || ""; };
+  const showError = (text) => { $("procerr").textContent = text; $("procerr").hidden = false; };
+  const autosaveNote = (text) => { $("autosave").hidden = false; $("autosave").textContent = text; };
+  const fmtTime = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+  // ---- the browser ----------------------------------------------------------------------------------------------------
+  const engine = () => {
+    const u = navigator.userAgent;
+    let m;
+    if ((m = /Firefox\/(\d+)/.exec(u))) return `Firefox ${m[1]} (Gecko)`;
+    if ((m = /(?:Edg|EdgA|EdgiOS)\/(\d+)/.exec(u))) return `Edge ${m[1]} (Chromium)`;
+    if ((m = /(?:Chrome|CriOS)\/(\d+)/.exec(u))) return `Chromium-based browser ${m[1]}`;
+    if ((m = /Version\/(\d+)[.\d]* .*Safari/.exec(u))) return `Safari ${m[1]} (WebKit)`;
+    if (/AppleWebKit/.test(u)) return "WebKit view inside another app";
+    return "unknown browser";
+  };
+  const browserInfo = () => {
+    const bits = [`${navigator.hardwareConcurrency || "?"} logical cores reported`];
+    bits.push(navigator.deviceMemory ? `about ${navigator.deviceMemory} GB of memory reported` : "no memory figure reported");
+    return bits.join(", ");
+  };
+  $("browserinfo").textContent = `This browser: ${engine()}, ${browserInfo()}.`;
+
+  // ---- settings -------------------------------------------------------------------------------------------------------
+  const { SCHEMA, fields } = window.pyopiaSchema;
+  const inputs = {};
+
+  function buildSettings() {
+    const host = $("fields");
+    for (const [group, list] of SCHEMA) {
+      const fs = el("fieldset"), lg = el("legend", group), grid = el("div", null, "fields");
+      fs.append(lg, grid);
+      for (const f of fields.filter((x) => list.some((l) => l[0] === x.key))) {
+        const lab = el("label", null, "field" + (f.type === "check" ? " check" : ""));
+        const span = el("span", f.label + (f.unit ? ` (${f.unit})` : ""));
+        let inp;
+        if (f.type === "select") {
+          inp = el("select");
+          for (const [v, t] of f.options) { const o = el("option", t); o.value = String(v); inp.append(o); }
+        } else {
+          inp = el("input");
+          inp.type = f.type === "check" ? "checkbox" : "number";
+          if (f.type === "number") { inp.min = f.min; inp.max = f.max; inp.step = f.step; inp.inputMode = "decimal"; }
+        }
+        inp.id = "set-" + f.key.replace(".", "-");
+        inp.addEventListener("input", onSettingsChange);
+        inp.addEventListener("change", onSettingsChange);
+        inputs[f.key] = inp;
+        if (f.type === "check") lab.append(inp, span); else lab.append(span, inp);
+        grid.append(lab);
+      }
+      host.append(fs);
+    }
+  }
+  function setValue(f, v) {
+    const inp = inputs[f.key];
+    if (f.type === "check") inp.checked = !!v; else inp.value = String(v);
+  }
+  function applySettings(values) { for (const f of fields) setValue(f, f.key in values ? values[f.key] : f.def); }
+  function flat() { const o = {}; for (const f of fields) { const i = inputs[f.key]; o[f.key] = f.type === "check" ? i.checked : i.value; } return o; }
+  function readSettings() {
+    const s = {}, errors = [];
+    for (const f of fields) {
+      const i = inputs[f.key];
+      let v;
+      if (f.type === "check") v = i.checked;
+      else if (f.type === "select") v = typeof f.def === "number" ? Number(i.value) : i.value;
+      else {
+        v = i.value === "" ? NaN : Number(i.value);
+        const bad = !Number.isFinite(v) || v < f.min || v > f.max;
+        i.setAttribute("aria-invalid", bad ? "true" : "false");
+        if (bad) errors.push(`${f.label} must be a number from ${f.min} to ${f.max}.`);
+      }
+      const [a, b] = f.key.split(".");
+      (s[a] = s[a] || {})[b] = v;
+    }
+    if (!errors.length && s.depth.max_z <= s.depth.min_z) errors.push("The end depth must be greater than the start depth.");
+    return { s, errors };
+  }
+  // the number of planes PyOPIA makes: the length of numpy.arange over the same expression
+  const nPlanes = (d) => Math.ceil((((d.max_z + d.step_z) * 1e-3) - d.min_z * 1e-3) / (d.step_z * 1e-3));
+  // measured with unmodified PyOPIA 2.19.0 in Pyodide 314.0.7: about 340 MB (the engine's 300 MB and about 40 MB for a run's own results) plus 30.5 bytes
+  // per pixel per plane; a background image is 8 bytes per pixel. Real runs in fresh pages peaked within 1% to 4% of this.
+  const stackMb = (planes) => 340 + 30.5 * IMG.w * IMG.h / 1e6 * planes;
+  const memoryMb = (s, planes) => Math.round(stackMb(planes) + 8 * IMG.w * IMG.h / 1e6 * (s.background.mode === "all" ? 1 : s.background.window));
+
+  // What this browser has managed, kept between visits so the estimate can say whether a run is likely to fit: `ok` is the most engine memory (MB)
+  // a test or run has completed with, `fail` the smallest estimate (MB) at which one ran out. Before there is a failure, the first guess is from a
+  // phone that completed a run estimated at about 1,240 MB and crashed at about 1,470 MB.
+  const MEMORY_KEY = "pyopia-web.memory", FIRST_GUESS_MB = 1250;
+  const device = () => local.get(MEMORY_KEY) || {};
+  function remember(change) {
+    const d = device();
+    if (change.ok != null) { d.ok = Math.max(d.ok || 0, change.ok); if (d.fail != null && d.ok >= d.fail) delete d.fail; }
+    if (change.fail != null) { d.fail = d.fail != null ? Math.min(d.fail, change.fail) : change.fail; if (d.ok != null && d.fail <= d.ok) delete d.ok; }
+    local.set(MEMORY_KEY, d);
+    showDevice();
+  }
+  const deviceText = (d) => `${d.ok != null ? `completed with about ${d.ok} MB` : "nothing completed yet"}${d.fail != null ? `, ran out at about ${d.fail} MB` : ""}`;
+  function showDevice() {
+    const d = device(), note = $("devmem");
+    note.hidden = d.ok == null && d.fail == null;
+    note.textContent = `Remembered for this browser: ${deviceText(d)}. Clear results forgets this.`;
+    derived();
+    summary();
+  }
+  function derived() {
+    const { s, errors } = readSettings(), d = $("derived");
+    d.classList.remove("warn");
+    if (errors.length) { d.textContent = errors[0]; d.classList.add("warn"); $("setsummary").textContent = "needs attention"; return; }
+    const planes = nPlanes(s.depth), mem = memoryMb(s, planes);
+    $("setsummary").textContent = `${s.optics.pixel_um} µm, ${s.optics.wavelength_nm} nm, ${s.depth.min_z} to ${s.depth.max_z} mm in ${s.depth.step_z} mm steps (${planes} planes)`;
+    const known = device();
+    let warning = "";
+    if (known.fail != null && mem >= known.fail) warning = ` A run in this browser ran out of memory at about ${known.fail} MB, so this will probably not fit. Use fewer planes (a larger step or a shorter depth).`;
+    else if (known.fail == null && mem > Math.max(FIRST_GUESS_MB, known.ok || 0)) warning = " That may not fit in this browser. Fewer planes (a larger step or a shorter depth) use less memory.";
+    d.classList.toggle("warn", warning !== "");
+    d.textContent = `${planes} depth planes, about ${mem.toLocaleString()} MB of memory.${warning}`;
+  }
+  const syncWindow = () => { inputs["background.window"].disabled = inputs["background.mode"].value === "all"; };    // not used when the background is made from all the files
+  function onSettingsChange() { local.set(SETTINGS_KEY, flat()); syncWindow(); derived(); filesInfo(); }
+  buildSettings();
+  applySettings(local.get(SETTINGS_KEY) || {});
+  syncWindow();
+
+  // ---- files ----------------------------------------------------------------------------------------------------------
+  function nameFor(t, ext = ".pgm") {         // PyOPIA reads a frame's time from its name: D<yyyymmdd>T<hhmmss>.<microseconds>
+    const sec = Math.floor(t), micro = String(Math.min(999999, Math.floor((t - sec) * 1e6))).padStart(6, "0");
+    return "D" + new Date(sec * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "") + "." + micro + ext;
+  }
+  // the recording time (UTC, seconds) in a frame's name, in PyOPIA's own pattern D<yyyymmddThhmmss>[.<fraction>]; null if it has none
+  function timeFromName(name) {
+    const m = /^D(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(?:\.(\d{1,6}))?\.(?:tiff?|png|pgm)$/i.exec(name);
+    if (!m) return null;
+    const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number), t = Date.UTC(y, mo - 1, d, h, mi, s);
+    if (mo < 1 || mo > 12 || h > 23 || mi > 59 || s > 60 || new Date(t).getUTCDate() !== d) return null;       // no 31 February
+    return t / 1000 + (m[7] ? Number("0." + m[7]) : 0);
+  }
+  let localEntries = [];                      // frames chosen on this device: {name, size, file} or {name, size, zip: {index, member}}
+  function onFilesChanged() {
+    const n = localEntries.length;
+    $("from").max = $("to").max = n;
+    $("from").disabled = $("to").disabled = n === 0;
+    $("from").value = n ? 1 : "";
+    $("to").value = n ? Math.min(n, 200) : "";
+    filesInfo();
+  }
+  function range() {
+    const n = localEntries.length, a = Math.round(Number($("from").value)), b = Math.round(Number($("to").value));
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 1 || b > n || a > b) return null;
+    return { a, b, n: b - a + 1 };
+  }
+  function filesInfo() {
+    const r = range(), allMode = $("set-background-mode").value === "all", w = Math.round(Number($("set-background-window").value)) || 0, info = $("filesinfo");
+    info.classList.remove("bad");
+    if (!localEntries.length) { info.textContent = "Choose the files to analyse above, then set the range."; return; }
+    if (!r) { info.textContent = `Choose files from 1 to ${localEntries.length.toLocaleString()}, with the first no later than the last.`; info.classList.add("bad"); return; }
+    let t = `${r.n} file${r.n === 1 ? "" : "s"}. `;
+    if (allMode) t += "The background is the mean of all of them, and every file is analysed.";
+    else {
+      t += `The first ${w} build the background, `;
+      if (r.n <= w) { t += "so there would be nothing left to analyse. Choose more files or a smaller background window."; info.classList.add("bad"); }
+      else t += `leaving ${r.n - w} to analyse.`;
+    }
+    info.textContent = t;
+  }
+  function selectedFiles() {
+    const r = range(), out = [];
+    for (let i = r.a - 1; i < r.b; i++) {
+      const e = localEntries[i], t = timeFromName(e.name), ext = (/\.[^.]+$/.exec(e.name) || [".pgm"])[0].toLowerCase();
+      // a time found in the name is passed on in PyOPIA's form; otherwise the file keeps its own name, so PyOPIA can read any time embedded in the image
+      out.push({ local: e, name: t != null ? nameFor(t, ext) : e.name });
+    }
+    return out;
+  }
+  // ---- files from this device -----------------------------------------------------------------------------------------------
+  const IMG_EXT = /\.(pgm|tiff?|png)$/i;
+  async function chooseLocal(fileList) {
+    const files = [...fileList], zips = files.filter((f) => /\.zip$/i.test(f.name)), plain = files.filter((f) => IMG_EXT.test(f.name));
+    const info = $("localinfo");
+    if (!ready) { info.textContent = "Load PyOPIA first (the panel at the top)."; return; }
+    if (!zips.length && !plain.length) { info.textContent = "None of those are PGM, TIFF or PNG images or zip files."; return; }
+    info.textContent = "Reading the file list…";
+    try {
+      const entries = plain.map((f) => ({ name: f.name, size: f.size, file: f }));
+      if (zips.length) for (const e of (await call({ type: "scan", files: zips })).entries) entries.push({ name: e.name, size: e.size, zip: { index: e.zip, member: e.member } });
+      entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      localEntries = entries;
+      onFilesChanged();
+      const mb = entries.reduce((a, e) => a + e.size, 0) / 1e6;
+      const skipped = files.length - zips.length - plain.length;
+      info.textContent = entries.length
+        ? `${entries.length.toLocaleString()} frames (${mb.toFixed(0)} MB) from ${plain.length} file${plain.length === 1 ? "" : "s"} and ${zips.length} zip${zips.length === 1 ? "" : "s"}; first ${entries[0].name}, last ${entries[entries.length - 1].name}.${skipped ? ` ${skipped} other file${skipped === 1 ? " was" : "s were"} ignored.` : ""}`
+        : "No PGM, TIFF or PNG images were found in those files.";
+    } catch (e) { info.textContent = "Could not read those files: " + e.message; }
+  }
+  $("pick").addEventListener("click", () => $("picker").click());
+  $("picker").addEventListener("change", () => { chooseLocal($("picker").files); });
+  $("localbox").addEventListener("dragover", (e) => e.preventDefault());
+  $("localbox").addEventListener("drop", (e) => { e.preventDefault(); chooseLocal(e.dataTransfer.files); });
+  $("from").addEventListener("input", filesInfo);
+  $("to").addEventListener("input", filesInfo);
+  // ---- autosave: a checkpoint in the browser's own storage, so an interrupted run can be recovered -------------------------
+  // Kept in IndexedDB (silently, no prompt). Nothing reaches your files until you press Save and confirm.
+  const DB = {
+    open: () => new Promise((res, rej) => {
+      if (typeof indexedDB === "undefined") return rej(new Error("this browser has no IndexedDB"));
+      const r = indexedDB.open("pyopia-web", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("runs");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error || new Error("could not open the storage"));
+    }),
+    async run(mode, fn) {
+      const db = await this.open();
+      return new Promise((res, rej) => {
+        const tx = db.transaction("runs", mode);
+        let out;
+        try { out = fn(tx.objectStore("runs")); } catch (e) { db.close(); return rej(e); }
+        tx.oncomplete = () => { db.close(); res(out && "result" in out ? out.result : undefined); };
+        tx.onerror = tx.onabort = () => { db.close(); rej(tx.error || new Error("the storage refused the write")); };
+      });
+    },
+    put(k, v) { return this.run("readwrite", (s) => s.put(v, k)); },
+    get(k) { return this.run("readonly", (s) => s.get(k)); },
+    del(k) { return this.run("readwrite", (s) => s.delete(k)); },
+  };
+  async function saveCheckpoint(fin, meta, complete) {
+    const t = performance.now();
+    await DB.put("latest", {
+      v: 1, savedAt: Date.now(), complete, done: meta.done, total: meta.files, range: meta.range, settings: meta.s, planes: meta.planes,
+      summary: fin.summary, zip: fin.zip, particles: fin.particles, sizes: fin.sizes, state: fin.state, localNames: meta.localNames,
+    });
+    $("recovered").hidden = true;       // a newer save replaces the one offered at the top
+    return { ms: Math.round(performance.now() - t), kb: Math.round(fin.zip.byteLength / 1024) };
+  }
+  const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  let stored = null;
+  async function offerRecovery() {
+    try { stored = await DB.get("latest"); } catch (e) { stored = null; }
+    if (!stored || !stored.summary) return;
+    const s = stored.summary, state = stored.complete ? "finished" : "was interrupted";
+    $("recinfo").textContent = `Files ${stored.range.a} to ${stored.range.b}. The run ${state} after ${stored.done} of ${stored.total} files, with ${s.particles.toLocaleString()} particles. Saved at ${clock(stored.savedAt)} on ${new Date(stored.savedAt).toLocaleDateString()}.`;
+    $("recovered").hidden = false;
+    $("recresume").hidden = stored.complete || !stored.state;
+  }
+  const outputBase = (r) => `pyopia-web-${r.a}-${r.b}`;
+  $("recshow").addEventListener("click", () => {
+    if (!stored) return;
+    showResults({ summary: stored.summary, zip: stored.zip, particles: stored.particles, sizes: stored.sizes },
+                { s: stored.settings, planes: stored.planes, files: stored.total, done: stored.done, stopped: !stored.complete, peak: null, range: stored.range, recovered: stored.savedAt });
+  });
+  $("recsave").addEventListener("click", () => {
+    if (!stored) return;
+    saveFile(outputBase(stored.range) + (stored.complete ? "" : "-partial") + ".zip", new Blob([stored.zip], { type: "application/zip" }), $("recmsg"));
+  });
+  const flatFrom = (nested) => { const o = {}; for (const f of fields) { const [a, b] = f.key.split("."); if (nested[a] && b in nested[a]) o[f.key] = nested[a][b]; } return o; };
+  $("recresume").addEventListener("click", async () => {
+    if (!stored || stored.complete || !stored.state || busy) return;
+    if (!ready) { $("recmsg").textContent = "Load PyOPIA first (the panel at the top)."; return; }
+    const have = localEntries.slice(stored.range.a - 1, stored.range.b).map((e) => e.name);      // the browser does not keep files chosen on the device: they must be chosen again
+    if (JSON.stringify(have) !== JSON.stringify(stored.localNames)) {
+      $("recmsg").textContent = `Choose the same ${stored.localNames.length.toLocaleString()} files again in the Files panel (the browser does not keep them), then press Resume.`;
+      return;
+    }
+    $("recmsg").textContent = "";
+    $("from").value = stored.range.a;
+    $("to").value = stored.range.b;
+    applySettings(flatFrom(stored.settings));
+    onSettingsChange();
+    await processFiles({ resume: stored });
+  });
+  $("recdiscard").addEventListener("click", async () => { try { await DB.del("latest"); } catch (e) { /* nothing to remove */ } stored = null; $("recovered").hidden = true; });
+  async function frameMsg(f) {
+    if (f.local && f.local.zip) return { msg: { zip: f.local.zip }, transfer: [] };       // the worker reads the member out of the zip
+    const bytes = await f.local.file.arrayBuffer();
+    return { msg: { bytes }, transfer: [bytes] };
+  }
+
+  // ---- the worker -----------------------------------------------------------------------------------------------------
+  const log = (text) => { const e = $("log"); e.hidden = false; e.textContent += text + "\n"; e.scrollTop = e.scrollHeight; };
+  function call(msg, transfer) {
+    return new Promise((resolve, reject) => { const id = nextId++; pending.set(id, { resolve, reject }); worker.postMessage({ ...msg, id }, transfer || []); });
+  }
+  async function startWorker() {
+    worker = new Worker(rel("analysis-worker.js"), { type: "module" });
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "log") return log(m.text);
+      if (m.type === "progress") return showProgress(m);
+      if (m.type === "phase") return showPhase(m.text);
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      m.ok ? p.resolve(m) : p.reject(new Error(m.error));
+    };
+    worker.onerror = (e) => { for (const p of pending.values()) p.reject(new Error(e.message || "the worker stopped")); pending.clear(); };
+  }
+  // ---- download progress ----------------------------------------------------------------------------------------------------
+  function showProgress(m) {
+    const bar = $("bar"), mb = (v) => (v / 1e6).toFixed(1);
+    bar.max = m.total;
+    bar.value = m.done;
+    const pct = Math.floor((100 * m.done) / m.total);
+    const left = m.done >= m.total ? "done" : m.elapsed > 1.5 && m.rate > 0 ? `about ${fmtTime((m.total - m.done) / m.rate)} left` : "estimating the time left…";
+    const t = `Downloading: ${pct}% (${mb(m.done)} of ${mb(m.total)} MB), ${m.rate > 0 ? (m.rate / 1e6).toFixed(1) + " MB/s, " : ""}${left}`;
+    $("dlinfo").hidden = false;
+    $("dlinfo").textContent = t;
+  }
+  function showPhase(text) {
+    const steps = { start: "1 of 3: starting the Python runtime", packages: "2 of 3: unpacking the packages", pyopia: "3 of 3: importing PyOPIA" };
+    if (!steps[text]) return;
+    $("bar").removeAttribute("value");            // these steps have no percentage
+    $("dlinfo").hidden = false;
+    $("dlinfo").textContent = `Download complete. Step ${steps[text]}…`;
+  }
+
+  // ---- loading PyOPIA -------------------------------------------------------------------------------------------------
+  function explain(msg) {
+    if (/Content Security Policy|unsafe-eval|wasm-unsafe-eval|CompileError|WebAssembly\.(instantiate|compile)/i.test(msg)) return "This browser appears to block WebAssembly, which PyOPIA needs. (" + msg + ")";
+    return msg;
+  }
+  function setReady(on) {
+    ready = on;
+    $("gated").inert = !on;
+    $("gatehint").hidden = on;
+    $("recresume").disabled = !on;
+    $("ladder").disabled = !on;
+    $("process").disabled = !on;
+    $("engine").open = !on;               // open while loading is the thing to do, folded away once it is done
+  }
+  function loadEngine() {
+    if (ready) return Promise.resolve();
+    if (loading) return loading;
+    loading = (async () => {
+      $("load").disabled = true;
+      $("bar").hidden = false;
+      $("log").textContent = "";
+      $("enginestate").textContent = "Loading…";
+      const t0 = performance.now();
+      try {
+        await startWorker();
+        const r = await call({ type: "init" });
+        init = { ...r.timings, pyodide: r.pyodide, heap_mb: r.heap, versions: r.versions };
+        init.total_s = +((performance.now() - t0) / 1000).toFixed(1);
+        store.set(KEYS.init, init);
+        setReady(true);
+        $("bar").hidden = true;
+        $("dlinfo").hidden = true;
+        $("stop").hidden = false;
+        $("enginestate").textContent = `PyOPIA ${init.versions.pyopia} ready (loaded in ${init.total_s} s).`;
+        showTimings();
+        log(`Ready after ${init.total_s} s. WebAssembly memory in use: ${init.heap_mb} MB.`);
+      } catch (e) {
+        $("bar").hidden = true;
+        $("dlinfo").hidden = true;
+        $("load").disabled = false;
+        $("enginestate").textContent = "Not loaded.";
+        log("Could not start: " + explain(e.message));
+        if (worker) { worker.terminate(); worker = null; }
+        throw new Error(explain(e.message));
+      } finally {
+        loading = null;
+        summary();
+      }
+    })();
+    return loading;
+  }
+  $("load").addEventListener("click", () => { loadEngine().catch(() => {}); });
+  $("stop").addEventListener("click", () => {
+    if (busy) return;
+    if (worker) worker.terminate();
+    worker = null; testImageReady = false;
+    lastRun = null; showResumeHere(false);
+    localEntries = []; onFilesChanged(); $("localinfo").textContent = "PyOPIA was unloaded, so the files chosen on this device were released. Choose them again after loading PyOPIA.";
+    setReady(false);
+    $("stop").hidden = true; $("load").disabled = false;
+    $("enginestate").textContent = "Not loaded.";
+    store.del(KEYS.run);
+    log("Unloaded. Memory released.");
+  });
+  const libraries = (v) => `Python ${v.python}, numpy ${v.numpy}, scipy ${v.scipy}, pandas ${v.pandas}, scikit-image ${v["scikit-image"]}`;
+  function showTimings() {
+    const dl = $("timings");
+    dl.hidden = false;
+    dl.replaceChildren();
+    const v = init.versions || {};
+    const rows = [["PyOPIA version", pyopiaVersion(v)], ["Libraries", libraries(v)],
+                  ["Runtime start", init.runtime_s + " s"], ["Packages", init.packages_s + " s"], ["PyOPIA start-up", init.pyopia_s + " s (import " + init.import_s + " s)"],
+                  ["Download", init.download_mb ? `${init.download_mb} MB in ${init.download_s} s (${(init.download_mb / Math.max(init.download_s, 0.1)).toFixed(1)} MB/s)` : "unknown"],
+                  ["Total to ready", init.total_s + " s"], ["WebAssembly memory", init.heap_mb + " MB"]];
+    for (const [k, v] of rows) dl.append(el("dt", k), el("dd", v));
+  }
+
+  // ---- processing -----------------------------------------------------------------------------------------------------
+  let stopRequested = false;
+  let lastRun = null;                   // a run stopped with "Stop after this file": the worker still holds its pipeline, so it can carry on
+  const showResumeHere = (on) => { $("resumehere").hidden = !on; };
+  function lock(on) { for (const id of ["process", "load", "ladder", "clearres", "recresume", "resumehere"]) $(id).disabled = on || (id === "load" && ready) || (["ladder", "recresume"].includes(id) && !ready); $("cancel").hidden = !on; $("cancel").disabled = false; }
+  const span = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, k) => a + k);
+  async function processFiles(opts) {
+    if (busy) return;
+    $("procerr").hidden = true;
+    if (!ready) return showError("Load PyOPIA first (the panel at the top).");
+    const resume = opts && opts.resume ? opts.resume : null;
+    const cont = opts && opts.continueRun ? opts.continueRun : null;      // carrying on a stopped run in place
+    if (!cont) lastRun = null;
+    showResumeHere(false);
+    $("procinfo").textContent = "";
+    const { s, errors } = cont ? { s: cont.s, errors: [] } : readSettings();
+    const r = cont ? cont.range : range(), allMode = s.background.mode === "all", nbg = allMode ? 0 : s.background.window;
+    let problem = errors[0];
+    if (!problem && !r) problem = "Choose a valid range of files.";
+    if (!problem && !allMode && r.n <= nbg) problem = `The first ${nbg} files build the background, so choose more than ${nbg} files or a smaller background window.`;
+    if (!problem && resume && r.n !== resume.total) problem = "The files selected are not those of the saved run.";
+    if (problem) return showError(problem);
+    const files = cont ? cont.files : selectedFiles(), planes = nPlanes(s.depth), localNames = files.map((f) => f.local.name);
+    let every = Math.round(s.output.autosave_every) || 0;
+    $("autosave").hidden = true;
+    busy = true; stopRequested = false;
+    lock(true);
+    $("pbar").hidden = false;
+    $("pbar").removeAttribute("value");
+    store.set(KEYS.batch, { planes, mb: memoryMb(s, planes) });
+    let peak = cont ? cont.peak : 0;
+    const track = (r) => { peak = Math.max(peak, r.heap); return r; };      // the largest WebAssembly memory seen
+    try {
+      $("procinfo").textContent = cont ? "Carrying on…" : resume ? "Restoring the saved run…" : "Setting up the pipeline…";
+      const start = cont ? cont.done : resume ? resume.done : 0;
+      if (!cont) {
+        const msg = { type: "begin", settings: s, context: { page_version: build ? build.pyopia_web : null, browser: navigator.userAgent } }, transfer = [];
+        if (resume) {
+          msg.resume = { zip: resume.zip.slice(0), state: resume.state.slice(0), rows: resume.summary.files_table, prior_seconds: resume.summary.total_seconds };
+          transfer.push(msg.resume.zip, msg.resume.state);
+        }
+        track(await call(msg, transfer));
+      }
+      // the background: made from all the files, or (resuming) rebuilt from the files just before the stopping point
+      const used = resume ? resume.summary.files_table.filter((r) => r.status !== "skipped").map((r) => r.index) : [];      // skipped files built nothing
+      const prime = cont ? [] : allMode ? span(0, files.length) : resume ? (s.background.mode === "pass" ? used.slice(0, nbg) : used.slice(-nbg)) : [];
+      if (prime.length) {
+        for (let k = 0; k < prime.length; k++) {
+          if (stopRequested) throw new Error("Stopped while building the background, so there are no results.");
+          $("pbar").max = prime.length;
+          $("pbar").value = k;
+          $("procinfo").textContent = `${allMode ? "Building the background from all the files" : "Rebuilding the background to resume"}: file ${k + 1} of ${prime.length}.`;
+          const fm = await frameMsg(files[prime[k]]);
+          await call({ type: "bgadd", name: files[prime[k]].name, ...fm.msg }, fm.transfer);
+        }
+        track(await call({ type: "bgdone" }));
+      }
+      $("pbar").max = files.length;
+      $("pbar").value = start;
+      const t0 = performance.now(), durs = [];
+      let done = start, lastParticles = 0;
+      for (let i = start; i < files.length; i++) {
+        if (stopRequested) break;
+        const t1 = performance.now();
+        const fm = await frameMsg(files[i]);
+        const out = await call({ type: "file", name: files[i].name, source: files[i].local.name, ...fm.msg }, fm.transfer);
+        track(out);
+        const row = out.row;
+        done = i + 1;
+        if (row.status === "processed") { durs.push((performance.now() - t1) / 1000); lastParticles = row.particles; }
+        const recent = (durs.length > 1 ? durs.slice(1) : durs).slice(-5), avg = recent.length ? recent.reduce((a, x) => a + x, 0) / recent.length : null;
+        const bgLeft = resume || cont ? 0 : Math.max(0, nbg - done), left = files.length - done;
+        const eta = avg == null ? null : (left - bgLeft) * avg + bgLeft * 0.3;
+        $("pbar").value = done;
+        if (every > 0 && done % every === 0 && done > nbg && i < files.length - 1 && !stopRequested) {
+          try {
+            $("procinfo").textContent = `File ${done} of ${files.length}. Autosaving…`;
+            const cp = track(await call({ type: "finish" }));
+            const r2 = await saveCheckpoint(cp, { s, planes, files: files.length, done, range: r, localNames }, false);
+            autosaveNote(`Autosaved after ${done} files at ${clock(Date.now())} (${r2.kb} KB, ${r2.ms} ms). If this page restarts, the results so far can be recovered.`);
+          } catch (e) { autosaveNote("Autosave failed: " + ((e && e.message) || e)); every = 0; }
+        }
+        const stage = row.status === "skipped" ? `Skipped ${row.name}: ${row.reason}`
+          : row.status === "background" ? `Building the background (${Math.min(done, nbg)} of ${nbg}).` : `${lastParticles} particle${lastParticles === 1 ? "" : "s"} in the last file.`;
+        $("procinfo").textContent = `File ${done} of ${files.length} (${Math.floor((100 * done) / files.length)}%). ${stage} ` +
+          (left === 0 ? "Finishing…" : eta == null ? "Estimating the time left…" : `About ${fmtTime(eta)} left (${avg.toFixed(1)} s per file).`) + ` ${fmtTime((performance.now() - t0) / 1000)} so far.`;
+      }
+      $("procinfo").textContent = "Collecting the results…";
+      const fin = track(await call({ type: "finish" }));
+      if (!fin.summary.processed) {
+        const why = fin.summary.files_table.filter((r) => r.status === "skipped").slice(0, 3).map((r) => `${r.name}: ${r.reason}`).join(" ");
+        throw new Error((stopRequested ? "Stopped before any file was analysed, so there are no results." : "No files were analysed.") + (why ? " Skipped: " + why : ""));
+      }
+      const meta = { s, planes, files: files.length, done, stopped: stopRequested, peak, range: r, localNames, resumedAt: cont ? cont.done : resume ? resume.done : null };
+      showResults(fin, meta);
+      remember({ ok: peak });
+      if (stopRequested && done < files.length) lastRun = { s, planes, range: r, files, done, peak };
+      else { lastRun = null; showResumeHere(false); }
+      if (every > 0) {
+        try { autosaveNote(`The results are also kept in this browser (${(await saveCheckpoint(fin, meta, !stopRequested)).kb} KB) until you discard them or start another run.`); }
+        catch (e) { autosaveNote("Could not keep a copy in this browser: " + ((e && e.message) || e)); }
+      }
+      $("procinfo").textContent = (stopRequested ? `Stopped after ${done} of ${files.length} files. ` : "Done. ") + `${fmtTime((performance.now() - t0) / 1000)} in all.`;
+      if (lastRun) $("procinfo").textContent += " Press Resume to carry on from here.";
+    } catch (e) {
+      showError("Could not finish: " + e.message);
+      $("procinfo").textContent = "";
+      await offerRecovery();
+      if (stored && !stored.complete && stored.state) $("procerr").textContent += " The last autosave can be resumed (see the top of the page).";
+    } finally {
+      store.del(KEYS.batch);
+      busy = false;
+      $("pbar").hidden = true;
+      lock(false);
+      showResumeHere(!!lastRun);
+    }
+  }
+  $("process").addEventListener("click", () => processFiles());
+  $("resumehere").addEventListener("click", () => {
+    if (!lastRun || busy || !ready) return;
+    const c = lastRun;                                  // the run carries on with its own files and settings, so show them
+    $("from").value = c.range.a;
+    $("to").value = c.range.b;
+    applySettings(flatFrom(c.s));
+    onSettingsChange();
+    processFiles({ continueRun: c });
+  });
+  $("cancel").addEventListener("click", () => { stopRequested = true; $("cancel").disabled = true; $("procinfo").textContent += " Stopping after this file…"; });
+
+  // ---- results --------------------------------------------------------------------------------------------------------
+  function showResults(fin, meta) {
+    const s = fin.summary;
+    $("results").hidden = false;
+    const notes = [];
+    if (meta.recovered) notes.push(`Recovered from the autosave made at ${clock(meta.recovered)}.`);
+    if (meta.resumedAt != null) notes.push(`Resumed after file ${meta.resumedAt}.`);
+    if (s.skipped) {
+      const names = s.files_table.filter((r) => r.status === "skipped").slice(0, 3).map((r) => r.name).join(", ");
+      notes.push(`${s.skipped} file${s.skipped === 1 ? " was" : "s were"} skipped, with the reason in the file table and in files.csv: ${names}${s.skipped > 3 ? ", and more" : ""}.`);
+    }
+    if (meta.stopped) notes.push(`${meta.recovered ? "The run stopped" : "Stopped early"} after ${meta.done} of ${meta.files} files, so these are partial results.`);
+    $("resnote").hidden = !notes.length;
+    $("resnote").textContent = notes.join(" ");
+    const dl = $("sumdl");
+    dl.replaceChildren();
+    const mL = s.sample_volume_litres_per_image * 1000;
+    const v = s.versions || {};
+    const rows = [
+      ["PyOPIA", pyopiaVersion(v)],
+      ["Libraries", libraries(v)],
+      ["Files", `${s.files} (${s.used_for_background} built the background, ${s.processed} analysed${s.skipped ? `, ${s.skipped} skipped` : ""})`],
+      ["Particles", s.particles.toLocaleString()],
+      ["Particles per image", String(s.per_image)],
+      ["Median volume diameter", s.median_volume_diameter_um == null ? "none found" : `${s.median_volume_diameter_um} µm`],
+      ["Sample volume per image", `${mL.toFixed(2)} mL (${meta.s.depth.max_z - meta.s.depth.min_z} mm deep)`],
+      ["Depth planes", `${meta.planes}`],
+      ["Time", `${fmtTime(s.total_seconds)} (${(s.total_seconds / Math.max(1, s.files)).toFixed(1)} s per file)`],
+      ["WebAssembly memory", meta.peak == null ? "not measured for recovered results" : `${meta.peak} MB`],
+    ];
+    for (const [k, v] of rows) dl.append(el("dt", k), el("dd", v));
+    drawChart(s.size_classes);
+    const ft = $("filetab").tBodies[0];
+    ft.replaceChildren();
+    for (const r of s.files_table) {
+      const tr = el("tr");
+      tr.append(el("td", r.index + 1), el("td", stem(r.name), "name"), el("td", r.status === "processed" ? "analysed" : r.status === "skipped" ? "skipped: " + r.reason : "background"), el("td", r.status === "processed" ? r.particles : ""), el("td", r.status === "skipped" ? "" : r.seconds + " s"));
+      ft.append(tr);
+    }
+    const sel = $("imgsel");
+    sel.replaceChildren();
+    for (const r of s.files_table) if (r.image) { const o = el("option", `${r.index + 1}: ${stem(r.name)}`); o.value = r.index; sel.append(o); }
+    if (meta.recovered) sel.replaceChildren();          // the images are in the saved zip; viewing them needs PyOPIA loaded
+    $("focimg").hidden = !sel.options.length;
+    $("imgcap").textContent = sel.options.length ? "" : meta.recovered ? "The focused images are in the saved zip." : "No focused images were kept (see the Outputs setting).";
+    if (sel.options.length) showImage();
+    outputs = {
+      base: outputBase(meta.range),
+      zip: new Blob([fin.zip], { type: "application/zip" }),
+      particles: new Blob([fin.particles], { type: "text/csv" }),
+      sizes: new Blob([fin.sizes], { type: "text/csv" }),
+    };
+    $("savemsg").textContent = "";
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function drawChart(sc) {
+    const host = $("chart");
+    host.replaceChildren();
+    const idx = sc.count.map((c, i) => (c > 0 ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) { host.append(el("p", "No particles were found.", "muted")); return; }
+    const lo = Math.max(0, idx[0] - 1), hi = Math.min(sc.count.length - 1, idx[idx.length - 1] + 1), n = hi - lo + 1;
+    const vals = sc.per_um_per_litre.slice(lo, hi + 1), max = Math.max(...vals, 1e-12);
+    const VW = 340, VH = 170, L = 8, R = 8, T = 10, B = 34, bw = (VW - L - R) / n;
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Number of particles per micrometre per litre in each size class");
+    const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.append(e); return e; };
+    add("line", { x1: L, y1: VH - B, x2: VW - R, y2: VH - B });
+    vals.forEach((v, i) => { const h = (v / max) * (VH - B - T); if (h > 0) add("rect", { class: "bar", x: L + i * bw + 0.5, y: VH - B - h, width: Math.max(1, bw - 1), height: h }); });
+    const ticks = Math.min(5, n);
+    for (let k = 0; k < ticks; k++) {
+      const i = Math.round((k * (n - 1)) / Math.max(1, ticks - 1)), x = L + i * bw + bw / 2;
+      add("line", { x1: x, y1: VH - B, x2: x, y2: VH - B + 3 });
+      add("text", { x, y: VH - B + 13, "text-anchor": "middle" }, String(Math.round(sc.mid_um[lo + i])));
+    }
+    add("text", { x: VW / 2, y: VH - 4, "text-anchor": "middle" }, "particle size (µm, equivalent diameter)");
+    add("text", { x: L, y: T - 1, "text-anchor": "start" }, `peak ${max.toPrecision(3)} per µm per litre`);
+    host.append(svg);
+  }
+  async function showImage() {
+    const i = Number($("imgsel").value);
+    try {
+      const r = await call({ type: "image", index: i });
+      const url = URL.createObjectURL(new Blob([r.png], { type: "image/png" }));
+      const img = $("focimg");
+      if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+      img.dataset.url = url;
+      img.src = url;
+      img.hidden = false;
+      $("imgcap").textContent = "Particles brought into focus at their own depths; the background is white.";
+    } catch (e) { $("imgcap").textContent = "Could not load the image: " + e.message; }
+  }
+  $("imgsel").addEventListener("change", showImage);
+
+  // ---- saving ---------------------------------------------------------------------------------------------------------
+  function saveFile(name, blob, where) {
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    (where || $("savemsg")).textContent = `Downloaded ${name}.`;
+  }
+  $("saveall").addEventListener("click", () => outputs && saveFile(outputs.base + ".zip", outputs.zip));
+  $("savepart").addEventListener("click", () => outputs && saveFile(outputs.base + "-particles.csv", outputs.particles));
+  $("savesize").addEventListener("click", () => outputs && saveFile(outputs.base + "-size-distribution.csv", outputs.sizes));
+
+  // ---- the memory test ------------------------------------------------------------------------------------------------
+  let testImageReady = false;
+  async function ensureTestImage() {
+    if (testImageReady) return;
+    await call({ type: "test_image", width: IMG.w, height: IMG.h });
+    testImageReady = true;
+  }
+  function addRow(r) {
+    $("ladtab").hidden = false;
+    const tr = el("tr");
+    const cells = [r.planes, r.stack_mb ? r.stack_mb + " MB" : "", r.heap ? r.heap + " MB" : "", r.per_plane_ms ? r.per_plane_ms + " ms" : "",
+                   r.t_focus != null ? r.t_focus + " s" : "", r.total_s != null ? r.total_s + " s" : "", r.particles != null ? r.particles : ""];
+    for (const c of cells) tr.append(el("td", c));
+    tr.append(el("td", r.status === "ok" ? "fits" : r.status === "running" ? "running…" : r.status, r.status === "ok" ? "ok" : r.status === "running" ? "run" : "bad"));
+    $("ladtab").tBodies[0].append(tr);
+    return tr;
+  }
+  function redrawLadder() {
+    $("ladtab").tBodies[0].replaceChildren();
+    $("ladtab").hidden = !results.length;
+    for (const r of results) addRow(r);
+  }
+  const setTestBusy = (on) => { busy = on; $("ladder").disabled = $("clearres").disabled = $("process").disabled = on; };
+  $("ladder").addEventListener("click", async () => {
+    if (!ready || busy) return;
+    setTestBusy(true);
+    try { await ensureTestImage(); }
+    catch (e) { setTestBusy(false); return notice("Could not prepare the test hologram: " + e.message); }
+    const rungs = [...document.querySelectorAll("#rungs input:checked, #rungs2 input:checked")].map((i) => +i.value).sort((a, b) => a - b);
+    for (const n of rungs) {
+      store.set(KEYS.run, { planes: n, t: Date.now() });      // still here after a restart means this size did not finish
+      const row = addRow({ planes: n, status: "running" });
+      const record = (rec) => { results.push(rec); store.set(KEYS.res, results); row.remove(); addRow(rec); };
+      try {
+        const r = await call({ type: "run", n }), x = r.result;
+        remember({ ok: r.heap });
+        record({ planes: x.planes, stack_mb: x.stack_mb, heap: r.heap, per_plane_ms: x.per_plane_ms, t_focus: x.t_focus, total_s: +(x.t_reconstruct + x.t_focus).toFixed(2),
+                 particles: x.particles, stack_sum: x.stack_sum, imc_sum: x.imc_sum, status: "ok" });
+      } catch (e) {
+        record({ planes: n, status: "failed: " + e.message.slice(0, 80) });
+        if (/memory|too big|alloc/i.test(e.message)) remember({ fail: Math.round(stackMb(n)) });
+        break;
+      }
+    }
+    store.del(KEYS.run);
+    setTestBusy(false);
+    summary();
+  });
+  $("clearres").addEventListener("click", () => {
+    if (busy) return;
+    results = [];
+    store.del(KEYS.res);
+    store.del(KEYS.run);
+    local.del(MEMORY_KEY);
+    showDevice();
+    if (!ready) { init = null; store.del(KEYS.init); }      // load details of an earlier visit go too; a loaded page keeps its own
+    redrawLadder();
+    notice("");
+    summary();
+  });
+  function summary() {
+    const L = ["pyopia-web: PyOPIA in the browser", new Date().toISOString(), "Browser: " + engine(), browserInfo()];
+    const d = device();
+    if (d.ok != null || d.fail != null) L.push(`Remembered for this browser: ${deviceText(d)}`);
+    const earlier = ready ? "" : " (loaded earlier in this tab)";
+    if (init && init.download_mb) L.push(`Download: ${init.download_mb} MB in ${init.download_s} s` + earlier);
+    if (init && init.versions) L.push(`PyOPIA ${pyopiaVersion(init.versions)}; ${libraries(init.versions)}`);
+    if (init) L.push(`Load: Pyodide ${init.pyodide}; runtime ${init.runtime_s} s, packages ${init.packages_s} s, PyOPIA ${init.pyopia_s} s; total ${init.total_s} s; heap ${init.heap_mb} MB`);
+    for (const r of results) L.push(`${r.planes} planes: ${r.status}` + (r.status === "ok" ? `; stack ${r.stack_mb} MB, heap ${r.heap} MB, ${r.per_plane_ms} ms/plane, focus ${r.t_focus} s, total ${r.total_s} s, ${r.particles} particles; input sum ${r.imc_sum != null ? r.imc_sum.toPrecision(12) : "?"}, stack sum ${r.stack_sum != null ? r.stack_sum.toPrecision(12) : "?"}` : ""));
+    $("summary").value = L.join("\n");
+  }
+  $("copy").addEventListener("click", async () => {
+    const ta = $("summary");
+    try { await navigator.clipboard.writeText(ta.value); $("copy").textContent = "Copied"; setTimeout(() => { $("copy").textContent = "Copy"; }, 1500); }
+    catch (e) { ta.focus(); ta.select(); }
+  });
+
+  // ---- start: after a restart, say what happened to the last run -----------------------------------------------------------
+  const prev = store.get(KEYS.run), saved = store.get(KEYS.res), prevBatch = store.get(KEYS.batch);
+  init = store.get(KEYS.init);
+  if (saved && saved.length) { results = saved; redrawLadder(); }
+  if (prev) {
+    results.push({ planes: prev.planes, status: "did not finish" });
+    store.set(KEYS.res, results);
+    store.del(KEYS.run);
+    remember({ fail: Math.round(stackMb(prev.planes)) });
+    redrawLadder();
+    notice(`The page restarted while reconstructing ${prev.planes} planes. That usually means the browser ran out of memory at that size. It may also mean the tab was closed or the screen locked mid-run.`);
+  }
+  if (prevBatch) {
+    store.del(KEYS.batch);
+    if (prevBatch.mb) remember({ fail: prevBatch.mb });
+    notice(`The page restarted while processing files with ${prevBatch.planes} depth planes. That usually means the browser ran out of memory. Try fewer planes (a larger step or a shallower volume). Results up to the last autosave are offered at the top of the page.`);
+  }
+  setReady(false);
+  showDevice();
+  summary();
+  onFilesChanged();
+  offerRecovery();
+})();
