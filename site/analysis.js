@@ -7,7 +7,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;
-  const rel = (p) => new URL(p, SCRIPT_URL).href;
+  const rel = (p) => { const u = new URL(p, SCRIPT_URL); u.search = new URL(SCRIPT_URL).search; return u.href; };      // keeps the build version in the address
   const IMG = { w: 1600, h: 1200 };         // image size assumed for memory estimates and the memory test until the files say otherwise
   const KEYS = { run: "pyopia-web.running", res: "pyopia-web.results", init: "pyopia-web.init", batch: "pyopia-web.batch" };
   const SETTINGS_KEY = "pyopia-web.settings";
@@ -48,6 +48,13 @@
     bits.push(navigator.deviceMemory ? `about ${navigator.deviceMemory} GB of memory reported` : "no memory figure reported");
     return bits.join(", ");
   };
+  let build = null;                 // the build's version.json, when the site has one
+  fetch(rel("version.json")).then((r) => (r.ok ? r.json() : null)).then((v) => {
+    if (!v) return;
+    build = v;
+    $("buildinfo").textContent = `Version ${v.pyopia_web}. Engine: Pyodide ${v.pyodide}, Python ${v.python}, ${v.pyopia_source}.`;
+    summary();
+  }).catch(() => { /* a copy without version.json shows no version */ });
   $("browserinfo").textContent = `This browser: ${engine()}, ${browserInfo()}.`;
 
   // ---- settings -------------------------------------------------------------------------------------------------------
@@ -787,6 +794,7 @@
   });
   function summary() {
     const L = ["pyopia-web: PyOPIA in the browser", new Date().toISOString(), "Browser: " + engine(), browserInfo()];
+    if (build) L.push(`Page version ${build.pyopia_web}`);
     const d = device();
     if (d.ok != null || d.fail != null) L.push(`Remembered for this browser: ${deviceText(d)}`);
     const earlier = ready ? "" : " (loaded earlier in this tab)";

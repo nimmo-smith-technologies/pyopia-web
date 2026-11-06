@@ -7,6 +7,7 @@
 // Messages out: {type: "log", text}  and  {id, ok: true, ...} or {id, ok: false, error}
 
 const BASE = new URL("./", import.meta.url).href;
+const VQ = new URL(import.meta.url).search;        // the build version, added to every address so a new build is never hidden by a cached copy
 let py = null;
 const post = (m, t) => postMessage(m, t || []);
 const log = (text) => post({ type: "log", text });
@@ -24,7 +25,7 @@ self.fetch = (input, init) => {
 };
 
 async function download() {
-  const sizes = await (await nativeFetch(BASE + "pyodide/files.json")).json();
+  const sizes = await (await nativeFetch(BASE + "pyodide/files.json" + VQ)).json();
   const names = Object.keys(sizes).filter((n) => !/\.(mjs|js)$/.test(n) && n !== "pyodide-lock.json" && n !== "files.json").sort((a, b) => sizes[b] - sizes[a]);
   const total = names.reduce((s, n) => s + sizes[n], 0);
   let done = 0, last = 0;
@@ -41,7 +42,7 @@ async function download() {
   const queue = names.slice();
   const grab = async () => {
     for (let n = queue.shift(); n; n = queue.shift()) {
-      const url = BASE + "pyodide/" + n, r = await nativeFetch(url);
+      const url = BASE + "pyodide/" + n, r = await nativeFetch(url + VQ);
       if (!r.ok) throw new Error(`${n}: HTTP ${r.status}`);
       if (!r.body) { const b = await r.arrayBuffer(); done += b.byteLength; cache.set(url, b); report(); continue; }
       const reader = r.body.getReader(), chunks = [];
@@ -222,8 +223,8 @@ onmessage = async (e) => {
       post({ type: "phase", text: "start" });
       t = performance.now();
       log("Loading the Python runtime…");
-      const { loadPyodide } = await import(BASE + "pyodide/pyodide.mjs");
-      const lock = await (await fetch(BASE + "pyodide/pyodide-lock.json")).text();
+      const { loadPyodide } = await import(BASE + "pyodide/pyodide.mjs" + VQ);
+      const lock = await (await fetch(BASE + "pyodide/pyodide-lock.json" + VQ)).text();
       py = await loadPyodide({ indexURL: BASE + "pyodide/", lockFileContents: lock, packageBaseUrl: BASE + "pyodide/", stdLibURL: BASE + "pyodide/python_stdlib.zip", stdout: log, stderr: () => {} });
       T.runtime_s = +((performance.now() - t) / 1000).toFixed(1);
       post({ type: "phase", text: "packages" });
@@ -235,7 +236,7 @@ onmessage = async (e) => {
       post({ type: "phase", text: "pyopia" });
       t = performance.now();
       for (const z of ["pyopia.zip", "extras.zip"]) {
-        const buf = await (await fetch(BASE + "pyodide/" + z)).arrayBuffer();
+        const buf = await (await fetch(BASE + "pyodide/" + z + VQ)).arrayBuffer();
         py.unpackArchive(new Uint8Array(buf), "zip", { extractDir: "/lib" });
       }
       py.runPython("import sys; sys.path.insert(0, '/lib')");

@@ -5,6 +5,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>pyopia-web</title>
 <link rel="canonical" href="https://nimmosmith.co.uk/pyopia-web/">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
@@ -117,7 +118,7 @@
     <p class="muted">The zip holds the particle table, the size distribution, PyOPIA's NetCDF stats file, the focused images, the settings used, a summary, and a record of the software and pipeline behind the numbers (processing.json).</p>
   </section>
 </main>
-<footer><p>pyopia-web is free software (AGPL-3.0-or-later), copyright 2026 Nimmo Smith Technologies Limited. Source code: <a id="footersource" href="https://github.com/nimmo-smith-technologies/pyopia-web">github.com/nimmo-smith-technologies/pyopia-web</a>. It runs <a href="https://github.com/SINTEF/pyopia" rel="noopener">PyOPIA</a> with <a href="https://pyodide.org" rel="noopener">Pyodide</a>. For large jobs use <a href="https://github.com/nimmo-smith-technologies/pyopia-gui" rel="noopener">pyopia-gui</a>.</p></footer>
+<footer><p>pyopia-web is free software (AGPL-3.0-or-later), copyright 2026 Nimmo Smith Technologies Limited. Source code: <a id="footersource" href="https://github.com/nimmo-smith-technologies/pyopia-web">github.com/nimmo-smith-technologies/pyopia-web</a>. It runs <a href="https://github.com/SINTEF/pyopia" rel="noopener">PyOPIA</a> with <a href="https://pyodide.org" rel="noopener">Pyodide</a>. For large jobs use <a href="https://github.com/nimmo-smith-technologies/pyopia-gui" rel="noopener">pyopia-gui</a>. <span id="buildinfo"></span></p></footer>
 <script src="schema.js"></script>
 <script src="profiles.js"></script>
 <script src="analysis.js"></script>

@@ -36,3 +36,13 @@ def test_site_loads_nothing_from_other_origins():
         for link in re.findall(r'<link\s[^>]*>', text):
             if 'rel="canonical"' not in link:
                 assert not re.search(r'href="(?:https?:)?//', link), (page, link)
+
+
+def test_every_page_sets_a_strict_content_security_policy():
+    for page in (ROOT / 'site').rglob('*.html'):
+        text = page.read_text(encoding='utf-8')
+        policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', text)
+        assert policy, page
+        directives = dict(d.strip().split(' ', 1) for d in policy.group(1).split(';') if d.strip())
+        assert directives['default-src'] == "'self'" and directives['connect-src'] == "'self'" and directives['object-src'] == "'none'"
+        assert "'unsafe-inline'" not in policy.group(1) and "'unsafe-eval'" not in policy.group(1)
