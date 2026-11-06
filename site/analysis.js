@@ -53,6 +53,8 @@
   // ---- settings -------------------------------------------------------------------------------------------------------
   const { SCHEMA, fields } = window.pyopiaSchema;
   const inputs = {};
+  const P = window.pyopiaProfiles;
+  let activeProfile = null;         // the instrument profile whose button was pressed last
 
   function buildSettings() {
     const host = $("fields");
@@ -104,6 +106,7 @@
       (s[a] = s[a] || {})[b] = v;
     }
     if (!errors.length && s.depth.max_z <= s.depth.min_z) errors.push("The end depth must be greater than the start depth.");
+    s.profile = profileInfo();
     return { s, errors };
   }
   // the number of planes PyOPIA makes: the length of numpy.arange over the same expression
@@ -152,19 +155,84 @@
   applySettings(local.get(SETTINGS_KEY) || {});
   syncWindow();
 
+  // ---- profiles: instrument profiles set defaults and file name patterns, a brand profile sets a title, logo and colours -------
+  const PAGE_BASE = new URL(".", SCRIPT_URL).href;
+  const sameValue = (f, v) => (f.type === "check" ? inputs[f.key].checked === v : f.type === "number" ? Number(inputs[f.key].value) === v : inputs[f.key].value === String(v));
+  function profileInfo() {      // which profile the values came from, and whether they have been changed since
+    if (!activeProfile) return null;
+    const changed = fields.some((f) => f.key in activeProfile.settings && !sameValue(f, activeProfile.settings[f.key]));
+    return { id: activeProfile.id, modified: changed };
+  }
+  function applyProfile(p) {
+    activeProfile = p;
+    applySettings(p.settings);
+    $("presetnote").textContent = p.note;
+    onSettingsChange();
+  }
+  async function fetchJson(url) {
+    const r = await fetch(url, { cache: "no-cache" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  async function loadProfiles() {
+    const problems = [], seen = new Set();
+    let index = {};
+    try { index = await fetchJson(rel("profiles/index.json")); } catch (e) { /* no index: the settings keep their defaults */ }
+    const wanted = (Array.isArray(index.instruments) ? index.instruments.slice(0, 10) : []).map((n) => ({ name: n, url: P.profileUrl("profiles/" + n, PAGE_BASE) }));
+    const fromAddress = new URLSearchParams(location.search).get("profile");
+    if (fromAddress != null) wanted.push({ name: fromAddress, url: P.profileUrl(fromAddress, PAGE_BASE) });
+    for (const w of wanted) {
+      if (!w.url) { problems.push(`${String(w.name).slice(0, 60)}: not a .json file in this page's folder.`); continue; }
+      try {
+        const v = P.validateInstrument(await fetchJson(w.url), fields);
+        if (!v.ok) { problems.push(`${w.name}: ${v.errors.join("; ")}.`); continue; }
+        if (v.ignored.length) problems.push(`${w.name}: these settings are not known here and were ignored: ${v.ignored.join(", ")}.`);
+        if (seen.has(v.profile.id)) continue;
+        seen.add(v.profile.id);
+        const b = el("button", v.profile.label, "secondary");
+        b.type = "button";
+        b.addEventListener("click", () => applyProfile(v.profile));
+        $("profilebtns").append(b);
+      } catch (e) { problems.push(`${w.name}: could not be read (${e.message}).`); }
+    }
+    if (typeof index.brand === "string") {
+      const url = P.profileUrl("profiles/" + index.brand, PAGE_BASE);
+      try {
+        if (!url) throw new Error("not a .json file in this page's folder");
+        const v = P.validateBrand(await fetchJson(url), PAGE_BASE);
+        if (!v.ok) problems.push(`${index.brand}: ${v.errors.join("; ")}.`); else applyBrand(v.brand, problems);
+      } catch (e) { problems.push(`${index.brand}: could not be used (${e.message}).`); }
+    }
+    const msg = $("profilemsg");
+    msg.hidden = !problems.length;
+    msg.textContent = problems.length ? "Profiles: " + problems.join(" ") : "";
+    msg.classList.toggle("bad", problems.length > 0);
+  }
+  function applyBrand(b, problems) {
+    if (b.title) { document.title = b.title; $("brandtitle").textContent = b.title; }
+    if (b.logo) {
+      const img = $("brandlogo");
+      img.onerror = () => { img.hidden = true; };
+      img.alt = b.title || "";
+      img.src = b.logo;
+      img.hidden = false;
+    }
+    const css = P.brandCss(b);
+    if (!css) return;
+    if ("adoptedStyleSheets" in document && typeof CSSStyleSheet === "function") {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    } else problems.push("the brand colours were not applied because this browser cannot set them.");
+  }
+
   // ---- files ----------------------------------------------------------------------------------------------------------
   function nameFor(t, ext = ".pgm") {         // PyOPIA reads a frame's time from its name: D<yyyymmdd>T<hhmmss>.<microseconds>
     const sec = Math.floor(t), micro = String(Math.min(999999, Math.floor((t - sec) * 1e6))).padStart(6, "0");
     return "D" + new Date(sec * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "") + "." + micro + ext;
   }
-  // the recording time (UTC, seconds) in a frame's name, in PyOPIA's own pattern D<yyyymmddThhmmss>[.<fraction>]; null if it has none
-  function timeFromName(name) {
-    const m = /^D(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(?:\.(\d{1,6}))?\.(?:tiff?|png|pgm)$/i.exec(name);
-    if (!m) return null;
-    const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number), t = Date.UTC(y, mo - 1, d, h, mi, s);
-    if (mo < 1 || mo > 12 || h > 23 || mi > 59 || s > 60 || new Date(t).getUTCDate() !== d) return null;       // no 31 February
-    return t / 1000 + (m[7] ? Number("0." + m[7]) : 0);
-  }
+  // the recording time (UTC, seconds) in a frame's name: the active profile's patterns first, then PyOPIA's own; null if none matches
+  const timeFromName = (name) => P.timeFromName(name, activeProfile ? activeProfile.filenames : []);
   let localEntries = [];                      // frames chosen on this device: {name, size, file} or {name, size, zip: {index, member}}
   function onFilesChanged() {
     const n = localEntries.length;
@@ -755,5 +823,6 @@
   showDevice();
   summary();
   onFilesChanged();
+  loadProfiles();
   offerRecovery();
 })();

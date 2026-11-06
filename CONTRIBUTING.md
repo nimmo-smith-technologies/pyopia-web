@@ -69,6 +69,7 @@ python -m pip install -r requirements-dev.txt -r requirements-test.txt
 flake8
 python tools/check_headers.py
 pytest
+node --test "tests/*.test.mjs"
 ```
 
 CI runs the same checks, plus a sign-off check on pull requests.

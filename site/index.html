@@ -14,7 +14,8 @@
 <body>
 <header class="top">
   <a class="repo" href="https://github.com/nimmo-smith-technologies/pyopia-web">Source code on GitHub</a>
-  <h1>pyopia-web</h1>
+  <img id="brandlogo" class="logo" alt="" hidden>
+  <h1 id="brandtitle">pyopia-web</h1>
   <p class="muted">PyOPIA in your browser</p>
 </header>
 <main>
@@ -45,6 +46,9 @@
   <div id="gated" inert>
   <details class="card" id="settings">
     <summary><h2>Settings</h2> <span class="muted" id="setsummary"></span></summary>
+    <div class="row top10" id="profilebtns"></div>
+    <p class="muted" id="presetnote"></p>
+    <p class="muted" id="profilemsg" role="status" hidden></p>
     <div id="fields"></div>
     <p id="derived" class="muted" role="status"></p>
 
@@ -115,6 +119,7 @@
 </main>
 <footer><p>pyopia-web is free software (AGPL-3.0-or-later), copyright 2026 Nimmo Smith Technologies Limited. Source code: <a id="footersource" href="https://github.com/nimmo-smith-technologies/pyopia-web">github.com/nimmo-smith-technologies/pyopia-web</a>. It runs <a href="https://github.com/SINTEF/pyopia" rel="noopener">PyOPIA</a> with <a href="https://pyodide.org" rel="noopener">Pyodide</a>. For large jobs use <a href="https://github.com/nimmo-smith-technologies/pyopia-gui" rel="noopener">pyopia-gui</a>.</p></footer>
 <script src="schema.js"></script>
+<script src="profiles.js"></script>
 <script src="analysis.js"></script>
 </body>
 </html>

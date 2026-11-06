@@ -1,0 +1,15 @@
+{
+  "kind": "instrument",
+  "id": "sample",
+  "label": "PyOPIA sample data",
+  "note": "PyOPIA's example optics for its sample holograms (4.4 µm pixels, 658 nm laser), with a coarse 5 mm depth step that keeps memory low.",
+  "settings": {
+    "optics.pixel_um": 4.4,
+    "optics.wavelength_nm": 658,
+    "optics.n": 1.33,
+    "optics.offset_mm": 27,
+    "depth.min_z": 0,
+    "depth.max_z": 50,
+    "depth.step_z": 5
+  }
+}
