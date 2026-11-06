@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  chromium, serve, openPage, assertClean, loadEngine, setSettings, setRange, chooseFiles, processFiles, saveZip, assertMatchesGolden, assertProcessingRecord,
+  manifest, frames, variant, goldenCounts, golden, text, FIXTURES,
+} from "./helpers.mjs";
+
+let site, withProfile, browser;
+before(async () => { site = await serve(); withProfile = await serve(undefined, FIXTURES); browser = await chromium.launch(); });
+after(async () => { await browser.close(); site.close(); withProfile.close(); });
+
+const settingsFor = (scenario) => {
+  const m = manifest(), s = m.scenarios[scenario];
+  return { ...m.overrides, "background.mode": s.mode, "background.window": s.window };
+};
+async function ready() {
+  const p = await openPage(browser, site.url);
+  await loadEngine(p.page);
+  return p;
+}
+const counts = async (page) => {
+  const summary = await text(page, "#sumdl");
+  return { files: +/Files(\d+)/.exec(summary)[1], particles: +/Particles(\d+)/.exec(summary)[1] };
+};
+
+test("12 sample holograms give exactly the results of a native run, with a moving-average background", { timeout: 420000 }, async () => {
+  const p = await ready();
+  await chooseFiles(p.page, frames(), 12);
+  await setSettings(p.page, settingsFor("sample12"));
+  assert.equal(await processFiles(p.page), "");
+  const expected = goldenCounts("sample12");
+  assert.deepEqual(await counts(p.page), { files: expected.files, particles: expected.particles });
+  const zip12 = await saveZip(p.page);
+  assertMatchesGolden(zip12, "sample12");
+  assertProcessingRecord(zip12, 1);
+  assertClean(p);
+});
+
+test("a background made from all the files gives the native run's results and counts", { timeout: 300000 }, async () => {
+  const p = await ready();
+  await chooseFiles(p.page, frames().slice(0, 4), 4);
+  await setSettings(p.page, settingsFor("all4"));
+  assert.equal(await processFiles(p.page), "");
+  const expected = goldenCounts("all4");
+  assert.equal(expected.used_for_background, 0);
+  assert.match(await text(p.page, "#sumdl"), new RegExp(`Files${expected.files} \\(0 built the background, ${expected.processed} analysed\\)`));
+  assert.equal((await counts(p.page)).particles, expected.particles);
+  assertMatchesGolden(await saveZip(p.page), "all4");
+  assertClean(p);
+});
+
+test("PGM, TIFF and PNG files named by time give the native run's results", { timeout: 300000 }, async () => {
+  const p = await ready();
+  const names = manifest().variants;
+  await chooseFiles(p.page, names.map(variant), names.length);
+  await setSettings(p.page, settingsFor("variants"));
+  assert.equal(await processFiles(p.page), "");
+  assertMatchesGolden(await saveZip(p.page), "variants");
+  assertClean(p);
+});
+
+test("a zip with junk entries, a folder and reversed order gives the same results as the files themselves", { timeout: 300000 }, async () => {
+  const p = await ready();
+  await chooseFiles(p.page, variant("junk-reversed.zip"), manifest().variants.length);
+  await setSettings(p.page, settingsFor("variants"));
+  assert.equal(await processFiles(p.page), "");
+  assertMatchesGolden(await saveZip(p.page), "variants");
+  assertClean(p);
+});
+
+test("a file with no recording time in the middle of the list is skipped, and the run carries on", { timeout: 300000 }, async () => {
+  const p = await ready();
+  const [first, , third] = frames();
+  const file = (name, from) => ({ name, mimeType: "application/octet-stream", buffer: fs.readFileSync(from) });      // Playwright cannot mix paths and buffers
+  await p.page.setInputFiles("#picker", [file("001-2043.pgm", first), file("001-2050.pgm", variant("plain-7.pgm")), file("001-2055.pgm", third)]);
+  await p.page.waitForFunction(() => /^3 frames/.test(document.getElementById("localinfo").textContent));
+  await setSettings(p.page, { "background.mode": "pass", "background.window": 1, "depth.step_z": 10 });
+  await setRange(p.page, 1, 3);
+  assert.equal(await processFiles(p.page), "");
+  assert.match(await text(p.page, "#sumdl"), /Files3 \(1 built the background, 1 analysed, 1 skipped\)/);
+  assert.match(await text(p.page, "#resnote"), /1 file was skipped.*001-2050\.pgm/);
+  const rows = await p.page.evaluate(() => [...document.getElementById("filetab").tBodies[0].rows].map((r) => r.textContent.replace(/\s+/g, " ")));
+  assert.match(rows[1], /001-2050.*skipped: no recording time found\./);
+  const files = (await saveZip(p.page)).get("files.csv").toString().trim().split("\n").map((l) => l.split(","));
+  assert.deepEqual(files.map((r) => r.slice(1, 4)), [["file", "status", "reason"], ["001-2043.pgm", "background", ""], ["001-2050.pgm", "skipped", "no recording time found."], ["001-2055.pgm", "processed", ""]]);
+  assertClean(p);
+});
+
+test("an instrument profile sets the settings and finds the recording time in the file names", { timeout: 300000 }, async () => {
+  const p = await openPage(browser, withProfile.url + "?profile=profiles/test-instrument.json");
+  const { page } = p;
+  await loadEngine(page);
+  const files = frames().slice(0, 6).map((from, i) => ({ name: `frame_20260105T12000${i}_250ms.pgm`, mimeType: "application/octet-stream", buffer: fs.readFileSync(from) }));
+  await page.setInputFiles("#picker", files);
+  await page.waitForFunction(() => /^6 frames/.test(document.getElementById("localinfo").textContent));
+  await page.evaluate(() => { document.getElementById("settings").open = true; });      // the profile buttons are in Settings
+  await page.click("#profilebtns button:has-text('Test instrument')");           // the profile's settings are applied, and the depth step with them
+  assert.equal(await page.evaluate(() => document.getElementById("set-depth-step_z").value), "10");
+  assert.match(await text(page, "#presetnote"), /used by the browser tests/);
+  await setSettings(page, { "background.mode": "pass", "background.window": 1 });
+  assert.equal(await processFiles(page), "");
+  const zip = await saveZip(page);
+  // the same images as the variants run, so the same particles; only the file names and the times (from the profile's pattern) differ
+  const rows = (csv) => csv.toString().trim().split("\n").map((l) => l.split(","));
+  const got = rows(zip.get("particles.csv")), want = rows(golden("variants", "particles.csv"));
+  assert.deepEqual(got.slice(1).map((r) => r.slice(2)), want.slice(1).map((r) => r.slice(2)).filter((_, i) => got[i + 1]), "the particles differ from the native run");
+  assert.deepEqual([...new Set(got.slice(1).map((r) => r[0]))].sort(), files.slice(1).map((f) => f.name));
+  for (const r of got.slice(1)) assert.match(r[1], new RegExp(`^2026-01-05 12:00:0${/T12000(\d)_/.exec(r[0])[1]}\\.25`));      // the time is the profile pattern's, not the embedded one
+  const settings = JSON.parse(zip.get("settings.json"));
+  assert.deepEqual(settings.profile, { id: "test-instrument", modified: false });
+  assert.equal(settings.depth.step_z, 10);
+  assertClean(p);
+});

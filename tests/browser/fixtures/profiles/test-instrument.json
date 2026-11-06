@@ -1,0 +1,10 @@
+{
+  "kind": "instrument",
+  "id": "test-instrument",
+  "label": "Test instrument",
+  "note": "A profile used by the browser tests.",
+  "settings": { "depth.step_z": 10, "optics.pixel_um": 4.4 },
+  "filenames": [
+    { "pattern": "^frame_(?<date>\\d{8})T(?<time>\\d{6})_(?<ms>\\d{3})ms\\.pgm$", "time": "date+time+ms" }
+  ]
+}

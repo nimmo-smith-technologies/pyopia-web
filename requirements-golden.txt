@@ -1,0 +1,16 @@
+# The packages the page's engine (Pyodide 314.0.7, Python 3.14) carries, so that tools/prepare_test_data.py computes the golden results
+# with the same versions. Use Python 3.14. Install PyOPIA itself afterwards, without its own pins:
+#     pip install --no-deps pyopia==2.19.0
+numpy==2.4.6
+scipy==1.18.0
+scikit-image==0.26.0
+pandas==3.0.2
+xarray==2026.2.0
+h5netcdf==1.8.2
+toml==0.10.2
+tifffile==2026.10.15
+h5py
+pillow
+imageio
+pydantic
+tqdm
