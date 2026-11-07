@@ -35,6 +35,8 @@ test("12 sample holograms give exactly the results of a native run, with a movin
   assert.deepEqual(await counts(p.page), { files: expected.files, particles: expected.particles });
   const zip12 = await saveZip(p.page);
   assertMatchesGolden(zip12, "sample12");
+  const nc12 = zip12.get("stats-STATS.nc").toString("latin1");
+  assert.ok(nc12.includes("NOT_SPECIFIED") && !nc12.includes("CC BY-SA"), "with nothing entered, the results file states no licence");
   assertProcessingRecord(zip12, 1);
   assertClean(p);
 });
@@ -56,9 +58,14 @@ test("PGM, TIFF and PNG files named by time give the native run's results", { ti
   const p = await ready();
   const names = manifest().variants;
   await chooseFiles(p.page, names.map(variant), names.length);
-  await setSettings(p.page, settingsFor("variants"));
+  await p.page.evaluate(() => { document.getElementById("settings").open = true; });
+  await setSettings(p.page, { ...settingsFor("variants"), "metadata.title": "Browser test", "metadata.license": "CC BY 4.0" });
   assert.equal(await processFiles(p.page), "");
-  assertMatchesGolden(await saveZip(p.page), "variants");
+  const zipV = await saveZip(p.page);
+  assertMatchesGolden(zipV, "variants");
+  const nc = zipV.get("stats-STATS.nc").toString("latin1");          // the attributes are stored as plain text in the file
+  assert.ok(nc.includes("Browser test") && nc.includes("CC BY 4.0"), "the results file carries the title and licence that were set");
+  assert.ok(!nc.includes("CC BY-SA"), "PyOPIA's default licence is not written");
   assertClean(p);
 });
 

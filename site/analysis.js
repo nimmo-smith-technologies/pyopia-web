@@ -77,7 +77,8 @@
           for (const [v, t] of f.options) { const o = el("option", t); o.value = String(v); inp.append(o); }
         } else {
           inp = el("input");
-          inp.type = f.type === "check" ? "checkbox" : "number";
+          inp.type = f.type === "check" ? "checkbox" : f.type === "text" ? "text" : "number";
+          if (f.type === "text") { inp.maxLength = f.max; inp.autocomplete = "off"; inp.placeholder = "not specified"; }
           if (f.type === "number") { inp.min = f.min; inp.max = f.max; inp.step = f.step; inp.inputMode = "decimal"; }
         }
         inp.id = "set-" + f.key.replace(".", "-");
@@ -103,7 +104,12 @@
       let v;
       if (f.type === "check") v = i.checked;
       else if (f.type === "select") v = typeof f.def === "number" ? Number(i.value) : i.value;
-      else {
+      else if (f.type === "text") {
+        v = i.value.trim();
+        const bad = v.length > f.max || /[\u0000-\u001f\u007f]/.test(v);
+        i.setAttribute("aria-invalid", bad ? "true" : "false");
+        if (bad) errors.push(`${f.label} must be plain text of up to ${f.max} characters.`);
+      } else {
         v = i.value === "" ? NaN : Number(i.value);
         const bad = !Number.isFinite(v) || v < f.min || v > f.max;
         i.setAttribute("aria-invalid", bad ? "true" : "false");
@@ -164,7 +170,7 @@
 
   // ---- profiles: instrument profiles set defaults and file name patterns, a brand profile sets a title, logo and colours -------
   const PAGE_BASE = new URL(".", SCRIPT_URL).href;
-  const sameValue = (f, v) => (f.type === "check" ? inputs[f.key].checked === v : f.type === "number" ? Number(inputs[f.key].value) === v : inputs[f.key].value === String(v));
+  const sameValue = (f, v) => (f.type === "check" ? inputs[f.key].checked === v : f.type === "number" ? Number(inputs[f.key].value) === v : inputs[f.key].value === String(v));      // select and text compare as text
   function profileInfo() {      // which profile the values came from, and whether they have been changed since
     if (!activeProfile) return null;
     const changed = fields.some((f) => f.key in activeProfile.settings && !sameValue(f, activeProfile.settings[f.key]));

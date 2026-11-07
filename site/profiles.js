@@ -58,6 +58,8 @@
         else settings[k] = v;
       } else if (f.type === "check") {
         if (typeof v !== "boolean") errors.push(`${k} must be true or false`); else settings[k] = v;
+      } else if (f.type === "text") {
+        if (typeof v !== "string" || v.length > f.max || /[\u0000-\u001f\u007f]/.test(v)) errors.push(`${k} must be plain text of up to ${f.max} characters`); else settings[k] = v;
       } else if (!f.options.some(([o]) => String(o) === String(v))) errors.push(`${k} must be one of ${f.options.map(([o]) => o).join(", ")}`);
       else settings[k] = v;
     }

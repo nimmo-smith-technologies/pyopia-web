@@ -42,6 +42,18 @@
       ["output.focused_images", "Keep the focused images", "", "check", null, null, null, true],
       ["output.autosave_every", "Autosave every (0 is off)", "files", "number", 0, 1000, 1, 5],
     ]],
+    // written into the results file as its descriptive attributes; a blank one is recorded as NOT_SPECIFIED. For text, "max" is the length limit.
+    ["About the data (optional)", [
+      ["metadata.title", "Title", "", "text", null, 200, null, ""],
+      ["metadata.project_name", "Project", "", "text", null, 100, null, ""],
+      ["metadata.instrument", "Instrument", "", "text", null, 100, null, ""],
+      ["metadata.station", "Station", "", "text", null, 100, null, ""],
+      ["metadata.creator_name", "Creator", "", "text", null, 100, null, ""],
+      ["metadata.creator_email", "Creator email", "", "text", null, 100, null, ""],
+      ["metadata.creator_url", "Creator web address", "", "text", null, 200, null, ""],
+      ["metadata.institution", "Institution", "", "text", null, 100, null, ""],
+      ["metadata.license", "Licence for the results", "", "text", null, 200, null, ""],
+    ]],
   ];
 
   const fields = [];

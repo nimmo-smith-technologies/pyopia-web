@@ -14,6 +14,7 @@ const fields = [
   { key: "depth.step_z", type: "number", min: 0.05, max: 50 },
   { key: "focus.function", type: "select", options: [["find_focus_sobel", "Sobel"], ["find_focus_imax", "maximum"]] },
   { key: "focus.increase_dof", type: "check" },
+  { key: "metadata.instrument", type: "text", max: 100 },
 ];
 const instrument = (over) => ({ kind: "instrument", id: "demo", label: "Demo", settings: { "optics.pixel_um": 3 }, ...over });
 const BASE = "https://example.org/pyopia-web/";
@@ -38,6 +39,13 @@ test("values outside the schema limits, of the wrong type or not in a list are r
     const v = P.validateInstrument(instrument({ settings }), fields);
     assert.equal(v.ok, false, JSON.stringify(settings));
   }
+});
+
+test("text settings are accepted when plain and within their length, and rejected otherwise", () => {
+  const ok = P.validateInstrument(instrument({ settings: { "metadata.instrument": "Rig 7" } }), fields);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.profile.settings["metadata.instrument"], "Rig 7");
+  for (const v of ["x".repeat(101), "bell\u0007", 5]) assert.equal(P.validateInstrument(instrument({ settings: { "metadata.instrument": v } }), fields).ok, false);
 });
 
 test("malformed profiles give readable errors and never throw", () => {

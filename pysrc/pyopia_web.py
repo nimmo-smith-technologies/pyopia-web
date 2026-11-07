@@ -62,6 +62,23 @@ def environment():
     return {'python': sys.version.split()[0], 'platform': sys.platform, 'pyodide': pyodide, 'packages': dict(sorted(packages.items()))}
 
 
+# the descriptive attributes written into the results file, with the longest text allowed for each
+METADATA_LIMITS = {'title': 200, 'project_name': 100, 'instrument': 100, 'station': 100, 'creator_name': 100, 'creator_email': 100,
+                   'creator_url': 200, 'institution': 100, 'license': 200}
+
+
+def project_metadata(s):
+    """The results file's descriptive attributes from the page's settings: plain printable text up to a limit, and NOT_SPECIFIED where blank.
+    PyOPIA's own default licence is not used, so the file never states a licence its maker did not choose."""
+    given = s.get('metadata') if isinstance(s.get('metadata'), dict) else {}
+    out = {}
+    for key, limit in METADATA_LIMITS.items():
+        value = given.get(key)
+        value = ''.join(c for c in value if c.isprintable())[:limit].strip() if isinstance(value, str) else ''
+        out[key] = value or 'NOT_SPECIFIED'
+    return out
+
+
 def pipeline_settings(s, workdir):
     """PyOPIA pipeline settings (the dict PyOPIA reads from a TOML file) for the page's settings `s`."""
     o, d, r, f, g, b = s['optics'], s['depth'], s['recon'], s['focus'], s['segment'], s['background']
@@ -85,7 +102,8 @@ def pipeline_settings(s, workdir):
             'statextract': {'pipeline_class': 'pyopia.process.CalculateStats', 'export_outputpath': None, 'propnames': PROPS,
                             'roi_source': 'im_focussed'},
             'mergeholostats': {'pipeline_class': 'pyopia.instrument.holo.MergeStats'},
-            'output': {'pipeline_class': 'pyopia.io.StatsToDisc', 'output_datafile': workdir + '/out/stats'},
+            'output': {'pipeline_class': 'pyopia.io.StatsToDisc', 'output_datafile': workdir + '/out/stats',
+                       'project_metadata_file': workdir + '/metadata.json'},
         },
     }
 
@@ -236,6 +254,8 @@ class Analysis:
         self.work = workdir
         for sub in ('in', 'out'):
             os.makedirs(os.path.join(workdir, sub), exist_ok=True)
+        with open(os.path.join(workdir, 'metadata.json'), 'w') as fh:
+            json.dump(project_metadata(settings), fh)
         self.pipe = pyopia.pipeline.Pipeline(pipeline_settings(settings, workdir))
         self.bg_all = settings['background']['mode'] == 'all'
         # the files that only build the background and give no results: none when it is made from all the files

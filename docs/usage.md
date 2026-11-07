@@ -6,6 +6,10 @@
    the Python, Pyodide, PyOPIA and library versions.
 2. **Settings.** Use the form or load a PyOPIA `config.toml`. Depth planes = `(maxZ - minZ) / stepZ + 1`. The default step is 5 mm (11 planes over 50 mm), which keeps memory low; a smaller step gives finer depth resolution and needs more. The page estimates
    memory from image size and planes before you start.
+
+   **About the data (optional).** Title, project, instrument, station, creator, creator email and web address, institution and a licence for the
+   results are written into the results file as its descriptive attributes. A blank one is recorded as `NOT_SPECIFIED`. PyOPIA itself
+   writes `CC BY-SA 4.0` as the licence when none is given. This page does not: the file states a licence only if you enter one.
 3. **Files.** Pick 8-bit grey PGM, PNG or TIFF files, or a zip. A zip is read in pieces, never loaded whole, and is refused above
    65,534 entries, 256 MB for one image or 32 GB in all. For PyOPIA's sample data, download
    [`holo_test_data_01.zip`](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0) and choose it here. Files run in

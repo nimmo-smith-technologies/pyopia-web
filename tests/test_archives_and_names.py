@@ -228,3 +228,13 @@ def test_only_the_d_form_gives_a_time_from_the_name(tmp_path):
     assert time_of(tmp_path, 'D20260105T120000.500000.pgm', pgm_with_trailer()) == pd.Timestamp('2026-01-05 12:00:00.5')
     assert time_of(tmp_path, 'D20261301T120000.pgm', pgm_with_trailer()) is None        # month 13
     assert time_of(tmp_path, 'X20260105T120000.pgm', pgm_with_trailer()) is None        # not the documented form
+
+
+def test_project_metadata_is_cleaned_and_never_states_a_licence_by_default():
+    blank = pyopia_web.project_metadata({})
+    assert set(blank) == set(pyopia_web.METADATA_LIMITS) and set(blank.values()) == {'NOT_SPECIFIED'}
+    given = {'title': '  A title\x07\n', 'station': 'S' * 500, 'license': 'CC BY 4.0', 'creator_email': 7, 'mystery': 'x'}
+    got = pyopia_web.project_metadata({'metadata': given})
+    assert got['title'] == 'A title' and got['license'] == 'CC BY 4.0'
+    assert len(got['station']) == 100 and got['creator_email'] == 'NOT_SPECIFIED' and 'mystery' not in got
+    assert pyopia_web.project_metadata({'metadata': 'not a dict'})['license'] == 'NOT_SPECIFIED'
