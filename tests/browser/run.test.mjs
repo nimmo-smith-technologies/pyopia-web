@@ -49,8 +49,24 @@ test("12 sample holograms give exactly the results of a native run, with a movin
   assert.equal(await p.page.evaluate(() => document.getElementById("chart-loglog").getAttribute("aria-pressed")), "true");
   assert.match(await text(p.page, "#chart svg"), /particle size.*per µm per litre/);
   assert.equal(await p.page.evaluate(() => !document.getElementById("chartnote").hidden), gaps, "the note appears when empty classes lie between filled ones");
+  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart line.edge").length), 0, "no marks at the size class edges");
+  const decadeLabels = () => p.page.evaluate(() => [...document.querySelectorAll('#chart text[text-anchor="middle"]:not([transform])')].map((t) => t.textContent));      // the x-axis labels
+  assert.ok((await decadeLabels()).includes("100") && !(await decadeLabels()).includes("1000"), "the decade axis around the sample runs from 10 to 100 µm");
+  await p.page.selectOption("#chart-axis", "full");
+  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart circle.pt").length), filled);
+  const labels = await decadeLabels();
+  for (const decadeLabel of ["10", "100", "1000", "10000"]) assert.ok(labels.includes(decadeLabel), `the full axis is labelled ${decadeLabel}`);
+  // the plot is saved as a stand-alone SVG on a white page, without the page's theme variables
+  const [download] = await Promise.all([p.page.waitForEvent("download"), p.page.click("#chart-save")]);
+  assert.match(download.suggestedFilename(), /-size-distribution-loglog\.svg$/);
+  const svg = fs.readFileSync(await download.path(), "utf8");
+  assert.match(svg, /^<\?xml[^>]*\?>\s*<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.equal((svg.match(/<circle /g) || []).length, filled);
+  assert.ok(svg.includes('fill="#ffffff"') && !svg.includes("var("), "a white background and plain colours");
+  assert.match(await text(p.page, "#chartmsg"), /Downloaded .*\.svg/);
   await p.page.click("#chart-bars");
   assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart circle.pt").length), 0);
+  assert.equal(await p.page.evaluate(() => document.getElementById("axislabel").hidden), true, "the axis choice belongs to the log-log view");
   assertClean(p);
 });
 

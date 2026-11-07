@@ -9,7 +9,7 @@
   const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;
   const rel = (p) => { const u = new URL(p, SCRIPT_URL); u.search = new URL(SCRIPT_URL).search; return u.href; };      // keeps the build version in the address
   const IMG = { w: 1600, h: 1200 };         // image size assumed for memory estimates and the memory test until the files say otherwise
-  const CHART_KEY = "pyopia-web.chart";
+  const CHART_KEY = "pyopia-web.chart", AXIS_KEY = "pyopia-web.chart-axis";
   const KEYS = { run: "pyopia-web.running", res: "pyopia-web.results", init: "pyopia-web.init", batch: "pyopia-web.batch" };
   const SETTINGS_KEY = "pyopia-web.settings";
   let worker = null, nextId = 1, ready = false, busy = false, loading = null;
@@ -687,7 +687,7 @@
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   // the size distribution as bars on linear axes, or as points on log-log axes (the usual way to read a particle size distribution)
-  let chartData = null, chartMode = local.get(CHART_KEY) === "loglog" ? "loglog" : "bars";
+  let chartData = null, chartMode = local.get(CHART_KEY) === "loglog" ? "loglog" : "bars", axisMode = local.get(AXIS_KEY) === "full" ? "full" : "decades";
   const ns = "http://www.w3.org/2000/svg";
   const svgOf = (VW, VH, label) => {
     const svg = document.createElementNS(ns, "svg");
@@ -704,6 +704,9 @@
     host.replaceChildren();
     note.hidden = true;
     for (const [id, mode] of [["chart-bars", "bars"], ["chart-loglog", "loglog"]]) $(id).setAttribute("aria-pressed", String(chartMode === mode));
+    $("axislabel").hidden = chartMode !== "loglog";
+    $("chart-axis").value = axisMode;
+    $("chart-save").disabled = !chartData;
     if (!chartData) return;
     if (!chartData.count.some((c) => c > 0)) { host.append(el("p", "No particles were found.", "muted")); return; }
     if (chartMode === "loglog") drawLogLog(chartData, host, note); else drawBars(chartData, host);
@@ -726,30 +729,39 @@
     add("text", { x: L, y: T - 1, "text-anchor": "start" }, `peak ${max.toPrecision(3)} per µm per litre`);
     host.append(svg);
   }
+  // the edges of PyOPIA's size classes; a results record from before they were kept gets them from PyOPIA's own proportions
+  const classEdges = (sc) => sc.edges_um || [...sc.mid_um.map((m) => m * 0.91), sc.mid_um[sc.mid_um.length - 1] * 0.91 * (sc.mid_um[1] / sc.mid_um[0])];
   function drawLogLog(sc, host, note) {
     const pts = sc.mid_um.map((x, i) => ({ x, y: sc.per_um_per_litre[i], i })).filter((p) => p.x > 0 && p.y > 0 && Number.isFinite(p.y));
+    const edges = classEdges(sc);
     const span = (vals) => {          // whole decades around the values, at least one decade wide
       const a = Math.floor(Math.log10(Math.min(...vals))), b = Math.ceil(Math.log10(Math.max(...vals)));
       return [a, b === a ? a + 1 : b];
     };
-    const [x0, x1] = span(pts.map((p) => p.x)), [y0, y1] = span(pts.map((p) => p.y));
+    // "full": the axis runs from the first size class edge to the last, the same for every run. "decades": whole decades around the data.
+    const [x0, x1] = axisMode === "full" ? [Math.log10(edges[0]), Math.log10(edges[edges.length - 1])] : span(pts.map((p) => p.x));
+    const [y0, y1] = span(pts.map((p) => p.y));
     const VW = 340, VH = 210, L = 44, R = 10, T = 10, B = 36;
     const X = (v) => L + ((Math.log10(v) - x0) / (x1 - x0)) * (VW - L - R), Y = (v) => VH - B - ((Math.log10(v) - y0) / (y1 - y0)) * (VH - B - T);
     const { svg, add } = svgOf(VW, VH, `Log-log plot of the number of particles per micrometre per litre against size, ${pts.length} size classes from ${pts[0].x.toPrecision(3)} to ${pts[pts.length - 1].x.toPrecision(3)} micrometres`);
     // a line at every decade, and for a narrow range lines at 2 to 9 times each decade too, labelled at 2 and 5, so the scale can be read
-    const gx = (v) => X(v), gy = (v) => Y(v);
-    for (let e = x0; e <= x1; e++) {
-      add("line", { x1: gx(10 ** e), y1: T, x2: gx(10 ** e), y2: VH - B });
-      add("text", { x: gx(10 ** e), y: VH - B + 13, "text-anchor": "middle" }, decade(e));
-      if (e < x1 && x1 - x0 <= 2) for (let m = 2; m <= 9; m++) {
-        add("line", { class: "minor", x1: gx(m * 10 ** e), y1: T, x2: gx(m * 10 ** e), y2: VH - B });
-        if (m === 2 || m === 5) add("text", { x: gx(m * 10 ** e), y: VH - B + 13, "text-anchor": "middle" }, String(+(m * 10 ** e).toPrecision(2)));
+    const inX = (v) => Math.log10(v) >= x0 - 1e-9 && Math.log10(v) <= x1 + 1e-9, narrow = x1 - x0 <= 2;
+    for (let e = Math.floor(x0); e <= Math.ceil(x1); e++) {
+      if (inX(10 ** e)) {
+        add("line", { x1: X(10 ** e), y1: T, x2: X(10 ** e), y2: VH - B });
+        add("text", { x: X(10 ** e), y: VH - B + 13, "text-anchor": "middle" }, decade(e));
+      }
+      if (narrow) for (let m = 2; m <= 9; m++) {
+        const v = m * 10 ** e;
+        if (!inX(v)) continue;
+        add("line", { class: "minor", x1: X(v), y1: T, x2: X(v), y2: VH - B });
+        if (m === 2 || m === 5) add("text", { x: X(v), y: VH - B + 13, "text-anchor": "middle" }, String(+v.toPrecision(2)));
       }
     }
     for (let e = y0; e <= y1; e++) {
-      add("line", { x1: L, y1: gy(10 ** e), x2: VW - R, y2: gy(10 ** e) });
-      add("text", { x: L - 4, y: gy(10 ** e) + 3, "text-anchor": "end" }, decade(e));
-      if (e < y1 && y1 - y0 <= 2) for (let m = 2; m <= 9; m++) add("line", { class: "minor", x1: L, y1: gy(m * 10 ** e), x2: VW - R, y2: gy(m * 10 ** e) });
+      add("line", { x1: L, y1: Y(10 ** e), x2: VW - R, y2: Y(10 ** e) });
+      add("text", { x: L - 4, y: Y(10 ** e) + 3, "text-anchor": "end" }, decade(e));
+      if (e < y1 && y1 - y0 <= 2) for (let m = 2; m <= 9; m++) add("line", { class: "minor", x1: L, y1: Y(m * 10 ** e), x2: VW - R, y2: Y(m * 10 ** e) });
     }
     let path = "";
     pts.forEach((p, k) => { path += `${k && pts[k - 1].i === p.i - 1 ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`; });      // joined only across neighbouring classes
@@ -763,6 +775,34 @@
       note.hidden = false;
     }
   }
+  // the plot as a stand-alone SVG on a white page, with plain colours instead of the page's theme
+  function plotSvg() {
+    const shown = $("chart").querySelector("svg");
+    if (!shown) return null;
+    const c = shown.cloneNode(true), [, , w, h] = shown.getAttribute("viewBox").split(" ").map(Number);
+    const DATA = "#1a5fb4", GRID = "#cfcfcf", INK = "#444444";
+    c.setAttribute("xmlns", ns);
+    c.setAttribute("width", String(w * 2));
+    c.setAttribute("height", String(h * 2));
+    const paint = (selector, attrs) => c.querySelectorAll(selector).forEach((e) => { for (const k in attrs) e.setAttribute(k, attrs[k]); });
+    paint("line", { stroke: GRID, "stroke-width": "1" });
+    paint("line.minor", { "stroke-width": "0.5", opacity: "0.6" });
+    paint("rect.bar", { fill: DATA });
+    paint("circle.pt", { fill: DATA });
+    paint("path.ln", { fill: "none", stroke: DATA, "stroke-width": "1.5" });
+    paint("text", { fill: INK, "font-size": "9", "font-family": "sans-serif" });
+    const bg = document.createElementNS(ns, "rect");
+    for (const [k, v] of Object.entries({ x: 0, y: 0, width: w, height: h, fill: "#ffffff" })) bg.setAttribute(k, String(v));
+    const title = document.createElementNS(ns, "title");
+    title.textContent = shown.getAttribute("aria-label");
+    c.prepend(title, bg);
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(c) + "\n";
+  }
+  $("chart-save").addEventListener("click", () => {
+    const svg = plotSvg();
+    if (svg) saveFile(`${(outputs && outputs.base) || "pyopia-web"}-size-distribution${chartMode === "loglog" ? "-loglog" : ""}.svg`, new Blob([svg], { type: "image/svg+xml" }), $("chartmsg"));
+  });
+  $("chart-axis").addEventListener("change", () => { axisMode = $("chart-axis").value === "full" ? "full" : "decades"; local.set(AXIS_KEY, axisMode); renderChart(); });
   for (const [id, mode] of [["chart-bars", "bars"], ["chart-loglog", "loglog"]]) $(id).addEventListener("click", () => { chartMode = mode; local.set(CHART_KEY, mode); renderChart(); });
   async function showImage() {
     const i = Number($("imgsel").value);

@@ -436,7 +436,7 @@ class Analysis:
             'sample_volume_litres_per_image': ps.get_sample_volume(pix, path_length, imx=rows, imy=cols),
             'image_shape': [int(rows), int(cols)],
             'total_seconds': round(self.prior_seconds + time.perf_counter() - self.t0, 2),
-            'size_classes': {'mid_um': [round(float(x), 2) for x in dias], 'count': [int(c) for c in counts],
+            'size_classes': {'mid_um': [round(float(x), 2) for x in dias], 'edges_um': [round(float(x), 4) for x in limits], 'count': [int(c) for c in counts],
                              'per_um_per_litre': [float(x) if np.isfinite(x) else 0.0 for x in per_um_l]},
             'files_table': [{**{k: r[k] for k in TABLE_KEYS}, 'image': bool(r.get('image'))} for r in self.rows],
             'versions': versions(),

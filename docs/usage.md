@@ -29,7 +29,8 @@
    recording time PyOPIA found. `files.csv` lists every file in order with its status (background, analysed or skipped), the reason
    for any skip, its particle count and the seconds it took, so each result can be traced to its input and each skipped file is accounted for.
    The size distribution shows as bars or on log-log axes (points joined across neighbouring classes; a class with no particles is left out, since a log axis
-   cannot show zero). The page remembers which you chose.
+   cannot show zero). The page remembers which you chose. On log-log axes a second choice sets the size axis: whole decades around the data, or the full range of PyOPIA's size classes
+   (the same for every run, so plots can be compared). **Save plot (SVG)** saves the plot shown, on a white background.
 
 ## Profiles
 
