@@ -9,6 +9,7 @@
   const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;
   const rel = (p) => { const u = new URL(p, SCRIPT_URL); u.search = new URL(SCRIPT_URL).search; return u.href; };      // keeps the build version in the address
   const IMG = { w: 1600, h: 1200 };         // image size assumed for memory estimates and the memory test until the files say otherwise
+  const CHART_KEY = "pyopia-web.chart";
   const KEYS = { run: "pyopia-web.running", res: "pyopia-web.results", init: "pyopia-web.init", batch: "pyopia-web.batch" };
   const SETTINGS_KEY = "pyopia-web.settings";
   let worker = null, nextId = 1, ready = false, busy = false, loading = null;
@@ -685,19 +686,34 @@
     $("savemsg").textContent = "";
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  function drawChart(sc) {
-    const host = $("chart");
+  // the size distribution as bars on linear axes, or as points on log-log axes (the usual way to read a particle size distribution)
+  let chartData = null, chartMode = local.get(CHART_KEY) === "loglog" ? "loglog" : "bars";
+  const ns = "http://www.w3.org/2000/svg";
+  const svgOf = (VW, VH, label) => {
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", label);
+    const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.append(e); return e; };
+    return { svg, add };
+  };
+  const decade = (e) => (e >= -3 && e <= 5 ? String(Math.pow(10, e)) : `1e${e}`);
+  function drawChart(sc) { chartData = sc; renderChart(); }
+  function renderChart() {
+    const host = $("chart"), note = $("chartnote");
     host.replaceChildren();
+    note.hidden = true;
+    for (const [id, mode] of [["chart-bars", "bars"], ["chart-loglog", "loglog"]]) $(id).setAttribute("aria-pressed", String(chartMode === mode));
+    if (!chartData) return;
+    if (!chartData.count.some((c) => c > 0)) { host.append(el("p", "No particles were found.", "muted")); return; }
+    if (chartMode === "loglog") drawLogLog(chartData, host, note); else drawBars(chartData, host);
+  }
+  function drawBars(sc, host) {
     const idx = sc.count.map((c, i) => (c > 0 ? i : -1)).filter((i) => i >= 0);
-    if (!idx.length) { host.append(el("p", "No particles were found.", "muted")); return; }
     const lo = Math.max(0, idx[0] - 1), hi = Math.min(sc.count.length - 1, idx[idx.length - 1] + 1), n = hi - lo + 1;
     const vals = sc.per_um_per_litre.slice(lo, hi + 1), max = Math.max(...vals, 1e-12);
     const VW = 340, VH = 170, L = 8, R = 8, T = 10, B = 34, bw = (VW - L - R) / n;
-    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Number of particles per micrometre per litre in each size class");
-    const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.append(e); return e; };
+    const { svg, add } = svgOf(VW, VH, "Number of particles per micrometre per litre in each size class");
     add("line", { x1: L, y1: VH - B, x2: VW - R, y2: VH - B });
     vals.forEach((v, i) => { const h = (v / max) * (VH - B - T); if (h > 0) add("rect", { class: "bar", x: L + i * bw + 0.5, y: VH - B - h, width: Math.max(1, bw - 1), height: h }); });
     const ticks = Math.min(5, n);
@@ -710,6 +726,44 @@
     add("text", { x: L, y: T - 1, "text-anchor": "start" }, `peak ${max.toPrecision(3)} per µm per litre`);
     host.append(svg);
   }
+  function drawLogLog(sc, host, note) {
+    const pts = sc.mid_um.map((x, i) => ({ x, y: sc.per_um_per_litre[i], i })).filter((p) => p.x > 0 && p.y > 0 && Number.isFinite(p.y));
+    const span = (vals) => {          // whole decades around the values, at least one decade wide
+      const a = Math.floor(Math.log10(Math.min(...vals))), b = Math.ceil(Math.log10(Math.max(...vals)));
+      return [a, b === a ? a + 1 : b];
+    };
+    const [x0, x1] = span(pts.map((p) => p.x)), [y0, y1] = span(pts.map((p) => p.y));
+    const VW = 340, VH = 210, L = 44, R = 10, T = 10, B = 36;
+    const X = (v) => L + ((Math.log10(v) - x0) / (x1 - x0)) * (VW - L - R), Y = (v) => VH - B - ((Math.log10(v) - y0) / (y1 - y0)) * (VH - B - T);
+    const { svg, add } = svgOf(VW, VH, `Log-log plot of the number of particles per micrometre per litre against size, ${pts.length} size classes from ${pts[0].x.toPrecision(3)} to ${pts[pts.length - 1].x.toPrecision(3)} micrometres`);
+    // a line at every decade, and for a narrow range lines at 2 to 9 times each decade too, labelled at 2 and 5, so the scale can be read
+    const gx = (v) => X(v), gy = (v) => Y(v);
+    for (let e = x0; e <= x1; e++) {
+      add("line", { x1: gx(10 ** e), y1: T, x2: gx(10 ** e), y2: VH - B });
+      add("text", { x: gx(10 ** e), y: VH - B + 13, "text-anchor": "middle" }, decade(e));
+      if (e < x1 && x1 - x0 <= 2) for (let m = 2; m <= 9; m++) {
+        add("line", { class: "minor", x1: gx(m * 10 ** e), y1: T, x2: gx(m * 10 ** e), y2: VH - B });
+        if (m === 2 || m === 5) add("text", { x: gx(m * 10 ** e), y: VH - B + 13, "text-anchor": "middle" }, String(+(m * 10 ** e).toPrecision(2)));
+      }
+    }
+    for (let e = y0; e <= y1; e++) {
+      add("line", { x1: L, y1: gy(10 ** e), x2: VW - R, y2: gy(10 ** e) });
+      add("text", { x: L - 4, y: gy(10 ** e) + 3, "text-anchor": "end" }, decade(e));
+      if (e < y1 && y1 - y0 <= 2) for (let m = 2; m <= 9; m++) add("line", { class: "minor", x1: L, y1: gy(m * 10 ** e), x2: VW - R, y2: gy(m * 10 ** e) });
+    }
+    let path = "";
+    pts.forEach((p, k) => { path += `${k && pts[k - 1].i === p.i - 1 ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`; });      // joined only across neighbouring classes
+    add("path", { class: "ln", d: path });
+    for (const p of pts) add("circle", { class: "pt", cx: X(p.x).toFixed(1), cy: Y(p.y).toFixed(1), r: 2.5 });
+    add("text", { x: L + (VW - L - R) / 2, y: VH - 4, "text-anchor": "middle" }, "particle size (µm, equivalent diameter)");
+    add("text", { x: 9, y: T + (VH - B - T) / 2, "text-anchor": "middle", transform: `rotate(-90 9 ${T + (VH - B - T) / 2})` }, "per µm per litre");
+    host.append(svg);
+    if (sc.count.slice(pts[0].i, pts[pts.length - 1].i + 1).some((c) => c === 0)) {
+      note.textContent = "Size classes with no particles are left out, because a log axis cannot show zero.";
+      note.hidden = false;
+    }
+  }
+  for (const [id, mode] of [["chart-bars", "bars"], ["chart-loglog", "loglog"]]) $(id).addEventListener("click", () => { chartMode = mode; local.set(CHART_KEY, mode); renderChart(); });
   async function showImage() {
     const i = Number($("imgsel").value);
     try {

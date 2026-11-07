@@ -38,6 +38,19 @@ test("12 sample holograms give exactly the results of a native run, with a movin
   const nc12 = zip12.get("stats-STATS.nc").toString("latin1");
   assert.ok(nc12.includes("NOT_SPECIFIED") && !nc12.includes("CC BY-SA"), "with nothing entered, the results file states no licence");
   assertProcessingRecord(zip12, 1);
+  // the size distribution can be shown on log-log axes: one point for each size class that has particles
+  const dist = golden("sample12", "size_distribution.csv").toString().trim().split("\n").slice(1).map((l) => l.split(","));
+  const filled = dist.filter((r) => Number(r[4]) > 0).length;
+  const used = dist.map((r, i) => (Number(r[4]) > 0 ? i : -1)).filter((i) => i >= 0);
+  const gaps = dist.slice(used[0], used[used.length - 1] + 1).some((r) => Number(r[4]) <= 0);      // empty classes between filled ones are left out
+  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart rect.bar").length > 0), true, "bars are the default");
+  await p.page.click("#chart-loglog");
+  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart circle.pt").length), filled);
+  assert.equal(await p.page.evaluate(() => document.getElementById("chart-loglog").getAttribute("aria-pressed")), "true");
+  assert.match(await text(p.page, "#chart svg"), /particle size.*per µm per litre/);
+  assert.equal(await p.page.evaluate(() => !document.getElementById("chartnote").hidden), gaps, "the note appears when empty classes lie between filled ones");
+  await p.page.click("#chart-bars");
+  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart circle.pt").length), 0);
   assertClean(p);
 });
 

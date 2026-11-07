@@ -87,6 +87,10 @@ legend { padding: 0 6px; color: var(--heading); font-weight: 600; }
 #gated[inert] { opacity: 0.45; }
 #chart svg { display: block; width: 100%; height: auto; }
 #chart .bar { fill: var(--heading); }
+#chart .minor { stroke-width: 0.5; opacity: 0.6; }
+#chart .pt { fill: var(--heading); }
+#chart .ln { fill: none; stroke: var(--heading); stroke-width: 1.5; }
+button.secondary[aria-pressed="true"] { background: var(--line); border-color: var(--heading); }
 #chart text { fill: var(--muted); font-size: 9px; font-family: inherit; }
 #chart line { stroke: var(--line); stroke-width: 1; }
 #focimg { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
