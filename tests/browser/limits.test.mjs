@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited
-import test, { before, after } from "node:test";
+import test, { before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-  chromium, serve, openPage, assertClean, loadEngine, setSettings, setRange, chooseFiles, processFiles, saveZip, manifest, variant, text,
+  chromium, serve, openPage, closePages, assertClean, loadEngine, setSettings, setRange, chooseFiles, processFiles, saveZip, manifest, variant, text,
 } from "./helpers.mjs";
 
 let site, browser;
 before(async () => { site = await serve(); browser = await chromium.launch(); });
 after(async () => { await browser.close(); site.close(); });
+afterEach(closePages);                                    // a finished test frees its pages and their memory
 
 const jsHeapMb = async (p) => {
   const cdp = await p.context.newCDPSession(p.page);

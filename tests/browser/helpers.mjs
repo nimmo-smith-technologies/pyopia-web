@@ -39,9 +39,17 @@ export function serve(root = SITE, overlay = null) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() })));
 }
 
+const opened = [];                                  // the contexts of the pages a test has opened, closed when it ends (see closePages)
+
+/** Close the pages a test opened. Each holds the engine's memory, over 2 GB for SilCam images, so a file of tests that kept them all would run a small machine out. */
+export async function closePages() {
+  for (const context of opened.splice(0)) await context.close().catch(() => {});
+}
+
 /** A new page on the site that records console errors, uncaught errors and every origin it contacts. */
 export async function openPage(browser, url, { width = 390 } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+  opened.push(context);
   const page = await context.newPage();
   const seen = { errors: [], origins: new Set() };
   page.on("pageerror", (e) => seen.errors.push("uncaught: " + e.message));

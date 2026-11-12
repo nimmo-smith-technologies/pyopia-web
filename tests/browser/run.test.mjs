@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited
-import test, { before, after } from "node:test";
+import test, { before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  chromium, serve, openPage, assertClean, loadEngine, setSettings, setRange, chooseFiles, processFiles, saveZip, assertMatchesGolden, assertProcessingRecord,
+  chromium, serve, openPage, closePages, assertClean, loadEngine, setSettings, setRange, chooseFiles, processFiles, saveZip, assertMatchesGolden, assertProcessingRecord,
   manifest, frames, variant, goldenCounts, golden, text, FIXTURES,
 } from "./helpers.mjs";
 
 let site, withProfile, browser;
 before(async () => { site = await serve(); withProfile = await serve(undefined, FIXTURES); browser = await chromium.launch(); });
 after(async () => { await browser.close(); site.close(); withProfile.close(); });
+afterEach(closePages);                                    // a finished test frees its pages and their memory
 
 const settingsFor = (scenario) => {
   const m = manifest(), s = m.scenarios[scenario];
