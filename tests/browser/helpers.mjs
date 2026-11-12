@@ -135,6 +135,9 @@ export function assertMatchesGolden(zip, scenario) {
   const wanted = fs.readdirSync(path.join(DATA, "golden", scenario, "focused")).map((n) => "focused/" + n).sort();
   assert.deepEqual([...zip.keys()].filter((n) => n.startsWith("focused/")).sort(), wanted, "the focused images are not the native run's");
   for (const name of wanted) assert.ok(zip.get(name).equals(golden(scenario, name)), `${name} differs from the native run`);
+  const rois = fs.readdirSync(path.join(DATA, "golden", scenario, "rois")).map((n) => "rois/" + n).sort();
+  assert.ok(rois.length > 0, "the native run kept particle images");
+  assert.deepEqual([...zip.keys()].filter((n) => n.startsWith("rois/")).sort(), rois, "the particle image files are not the native run's");
 }
 
 // processing.json names the software and the pipeline behind the numbers: one session per page load that worked on the run

@@ -1,4 +1,7 @@
 {
-  "instruments": ["sample.json"],
+  "instruments": [
+    "sample.json",
+    "silcam.json"
+  ],
   "brand": null
 }

@@ -17,7 +17,7 @@
   const text = (v, max) => typeof v === "string" && v.length > 0 && v.length <= max;
 
   // PyOPIA's own pattern: D<yyyymmdd>T<hhmmss>[.<fraction>].<ext>
-  const BUILTIN = { re: /^D(?<date>\d{8})T(?<time>\d{6})(?:\.(?<frac>\d{1,6}))?\.(?:tiff?|png|pgm)$/i, time: "date+time+frac" };
+  const BUILTIN = { re: /^D(?<date>\d{8})T(?<time>\d{6})(?:\.(?<frac>\d{1,6}))?\.(?:tiff?|png|pgm|silc|bsilc|bmp)$/i, time: "date+time+frac" };
 
   function utcSeconds(date, time) {
     const y = +date.slice(0, 4), mo = +date.slice(4, 6), d = +date.slice(6, 8), h = +time.slice(0, 2), mi = +time.slice(2, 4), s = +time.slice(4, 6);

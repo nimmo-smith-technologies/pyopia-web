@@ -8,8 +8,8 @@
   const $ = (id) => document.getElementById(id);
   const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;
   const rel = (p) => { const u = new URL(p, SCRIPT_URL); u.search = new URL(SCRIPT_URL).search; return u.href; };      // keeps the build version in the address
-  const IMG = { w: 1600, h: 1200 };         // image size assumed for memory estimates and the memory test until the files say otherwise
-  const CHART_KEY = "pyopia-web.chart", AXIS_KEY = "pyopia-web.chart-axis";
+  const IMG = { w: 1600, h: 1200 };         // the image size the memory estimates and the memory test assume, which the page states beside the estimate
+  const AXIS_KEY = "pyopia-web.chart-axis";
   const KEYS = { run: "pyopia-web.running", res: "pyopia-web.results", init: "pyopia-web.init", batch: "pyopia-web.batch" };
   const SETTINGS_KEY = "pyopia-web.settings";
   let worker = null, nextId = 1, ready = false, busy = false, loading = null;
@@ -59,8 +59,8 @@
   $("browserinfo").textContent = `This browser: ${engine()}, ${browserInfo()}.`;
 
   // ---- settings -------------------------------------------------------------------------------------------------------
-  const { SCHEMA, fields } = window.pyopiaSchema;
-  const inputs = {};
+  const { SCHEMA, fields, defaultFor } = window.pyopiaSchema;
+  const inputs = {}, labels = {}, groupBoxes = [];
   const P = window.pyopiaProfiles;
   let activeProfile = null;         // the instrument profile whose button was pressed last
 
@@ -69,7 +69,9 @@
     for (const [group, list] of SCHEMA) {
       const fs = el("fieldset"), lg = el("legend", group), grid = el("div", null, "fields");
       fs.append(lg, grid);
-      for (const f of fields.filter((x) => list.some((l) => l[0] === x.key))) {
+      const mine = fields.filter((x) => list.some((l) => l[0] === x.key));
+      groupBoxes.push([fs, mine.map((f) => f.key)]);
+      for (const f of mine) {
         const lab = el("label", null, "field" + (f.type === "check" ? " check" : ""));
         const span = el("span", f.label + (f.unit ? ` (${f.unit})` : ""));
         let inp;
@@ -86,6 +88,7 @@
         inp.addEventListener("input", onSettingsChange);
         inp.addEventListener("change", onSettingsChange);
         inputs[f.key] = inp;
+        labels[f.key] = lab;
         if (f.type === "check") lab.append(inp, span); else lab.append(span, inp);
         grid.append(lab);
       }
@@ -96,12 +99,25 @@
     const inp = inputs[f.key];
     if (f.type === "check") inp.checked = !!v; else inp.value = String(v);
   }
-  function applySettings(values) { for (const f of fields) setValue(f, f.key in values ? values[f.key] : f.def); }
+  const kindNow = () => (inputs["instrument.kind"].value === "silcam" ? "silcam" : "holo");
+  // show the settings that belong to the kind of images, and the file types and tools that go with it
+  function syncKind() {
+    const k = kindNow();
+    for (const f of fields) labels[f.key].hidden = !f.kinds.includes(k);
+    for (const [box, keys] of groupBoxes) box.hidden = keys.every((key) => labels[key].hidden);
+    $("classbox").hidden = k !== "silcam";
+    $("picker").accept = k === "silcam" ? ".silc,.bsilc,.bmp,.zip" : ".pgm,.tif,.tiff,.png,.zip";
+  }
+  function applySettings(values) {
+    const kind = values["instrument.kind"] === "silcam" ? "silcam" : "holo";        // a profile or a saved copy may set the kind
+    for (const f of fields) setValue(f, f.key in values ? values[f.key] : defaultFor(f, kind));
+    syncKind();
+  }
   function flat() { const o = {}; for (const f of fields) { const i = inputs[f.key]; o[f.key] = f.type === "check" ? i.checked : i.value; } return o; }
   function readSettings() {
-    const s = {}, errors = [];
+    const s = {}, errors = [], kind = kindNow();
     for (const f of fields) {
-      const i = inputs[f.key];
+      const i = inputs[f.key], hidden = !f.kinds.includes(kind);        // a setting for the other kind of images is not checked, and a bad value is replaced
       let v;
       if (f.type === "check") v = i.checked;
       else if (f.type === "select") v = typeof f.def === "number" ? Number(i.value) : i.value;
@@ -113,13 +129,14 @@
       } else {
         v = i.value === "" ? NaN : Number(i.value);
         const bad = !Number.isFinite(v) || v < f.min || v > f.max;
-        i.setAttribute("aria-invalid", bad ? "true" : "false");
-        if (bad) errors.push(`${f.label} must be a number from ${f.min} to ${f.max}.`);
+        i.setAttribute("aria-invalid", bad && !hidden ? "true" : "false");
+        if (bad && hidden) v = defaultFor(f, kind);
+        else if (bad) errors.push(`${f.label} must be a number from ${f.min} to ${f.max}.`);
       }
       const [a, b] = f.key.split(".");
       (s[a] = s[a] || {})[b] = v;
     }
-    if (!errors.length && s.depth.max_z <= s.depth.min_z) errors.push("The end depth must be greater than the start depth.");
+    if (!errors.length && kind === "holo" && s.depth.max_z <= s.depth.min_z) errors.push("The end depth must be greater than the start depth.");
     s.profile = profileInfo();
     return { s, errors };
   }
@@ -128,6 +145,12 @@
   // measured with unmodified PyOPIA 2.19.0 in Pyodide 314.0.7: about 340 MB (the engine's 300 MB and about 40 MB for a run's own results) plus 30.5 bytes
   // per pixel per plane; a background image is 8 bytes per pixel. Real runs in fresh pages peaked within 1% to 4% of this.
   const stackMb = (planes) => 340 + 30.5 * IMG.w * IMG.h / 1e6 * planes;
+  // SilCam images: PyOPIA holds each as three float64 planes, F MB for an image. Measured in Chromium with unmodified PyOPIA 2.19.0 on ten example
+  // images of 2464 x 2056 pixels (F = 122 MB): the engine's heap peaked at 1,575 / 1,793 / 2,158 / 2,644 MB with a moving average background of
+  // 1 / 2 / 3 / 5 files, and at 1,306 MB with a background from all the files. The peak is about 456 MB + F * (8 + 2 files), or 456 MB + 7 F for all
+  // the files, which overestimates a little at 1 and 2 files. The size of the example images is assumed, and stated beside the estimate.
+  const SIL = { w: 2464, h: 2056 };
+  const silcamMb = (s) => Math.round(456 + (24 * SIL.w * SIL.h / 1e6) * (s.background.mode === "all" ? 7 : 8 + 2 * s.background.window));
   const memoryMb = (s, planes) => Math.round(stackMb(planes) + 8 * IMG.w * IMG.h / 1e6 * (s.background.mode === "all" ? 1 : s.background.window));
 
   // What this browser has managed, kept between visits so the estimate can say whether a run is likely to fit: `ok` is the most engine memory (MB)
@@ -154,20 +177,37 @@
     const { s, errors } = readSettings(), d = $("derived");
     d.classList.remove("warn");
     if (errors.length) { d.textContent = errors[0]; d.classList.add("warn"); $("setsummary").textContent = "needs attention"; return; }
-    const planes = nPlanes(s.depth), mem = memoryMb(s, planes);
-    $("setsummary").textContent = `${s.optics.pixel_um} µm, ${s.optics.wavelength_nm} nm, ${s.depth.min_z} to ${s.depth.max_z} mm in ${s.depth.step_z} mm steps (${planes} planes)`;
-    const known = device();
+    const silcam = s.instrument.kind === "silcam", planes = silcam ? 0 : nPlanes(s.depth), mem = silcam ? silcamMb(s) : memoryMb(s, planes);
+    $("setsummary").textContent = silcam ? `SilCam, ${s.optics.pixel_um} µm pixels, ${s.optics.path_length_mm} mm path, background of ${s.background.mode === "all" ? "all the files" : s.background.window + " files"}`
+      : `${s.optics.pixel_um} µm, ${s.optics.wavelength_nm} nm, ${s.depth.min_z} to ${s.depth.max_z} mm in ${s.depth.step_z} mm steps (${planes} planes)`;
+    const known = device(), less = silcam ? "a smaller background window" : "fewer planes (a larger step or a shorter depth)";
     let warning = "";
-    if (known.fail != null && mem >= known.fail) warning = ` A run in this browser ran out of memory at about ${known.fail} MB, so this will probably not fit. Use fewer planes (a larger step or a shorter depth).`;
-    else if (known.fail == null && mem > Math.max(FIRST_GUESS_MB, known.ok || 0)) warning = " That may not fit in this browser. Fewer planes (a larger step or a shorter depth) use less memory.";
+    if (known.fail != null && mem >= known.fail) warning = ` A run in this browser ran out of memory at about ${known.fail} MB, so this will probably not fit. Use ${less}.`;
+    else if (known.fail == null && mem > Math.max(FIRST_GUESS_MB, known.ok || 0)) warning = ` That may not fit in this browser. ${less[0].toUpperCase() + less.slice(1)} uses less memory.`;
     d.classList.toggle("warn", warning !== "");
-    d.textContent = `${planes} depth planes, about ${mem.toLocaleString()} MB of memory.${warning}`;
+    const size = silcam ? SIL : IMG;
+    d.textContent = `${silcam ? "" : planes + " depth planes, "}${silcam ? "About" : "about"} ${mem.toLocaleString()} MB of memory for ${size.w} x ${size.h} images.${warning}`;
   }
   const syncWindow = () => { inputs["background.window"].disabled = inputs["background.mode"].value === "all"; };    // not used when the background is made from all the files
   function onSettingsChange() { local.set(SETTINGS_KEY, flat()); syncWindow(); derived(); filesInfo(); }
   buildSettings();
   applySettings(local.get(SETTINGS_KEY) || {});
   syncWindow();
+  const holoPrompt = $("localinfo").innerHTML;
+  const filesPrompt = () => (kindNow() === "silcam"
+    ? "Choose SilCam images (.silc, .bsilc or .bmp), or zip files of them, named by their recording time (D<yyyymmddThhmmss.ffffff>). The files are read here and go nowhere else."
+    : null);
+  inputs["instrument.kind"].addEventListener("change", () => {          // the defaults that differ by kind of images, and files of the other kind no longer fit
+    const k = kindNow();
+    for (const f of fields) if (Object.keys(f.defs).length) setValue(f, defaultFor(f, k));
+    syncKind();
+    localEntries = [];
+    onFilesChanged();
+    const p = filesPrompt();
+    if (p) $("localinfo").textContent = p; else $("localinfo").innerHTML = holoPrompt;
+    onSettingsChange();
+  });
+  if (filesPrompt()) $("localinfo").textContent = filesPrompt();
 
   // ---- profiles: instrument profiles set defaults and file name patterns, a brand profile sets a title, logo and colours -------
   const PAGE_BASE = new URL(".", SCRIPT_URL).href;
@@ -242,7 +282,7 @@
 
   // ---- files ----------------------------------------------------------------------------------------------------------
   function nameFor(t, ext = ".pgm") {         // PyOPIA reads a frame's time from its name: D<yyyymmdd>T<hhmmss>.<microseconds>
-    const sec = Math.floor(t), micro = String(Math.min(999999, Math.floor((t - sec) * 1e6))).padStart(6, "0");
+    const sec = Math.floor(t), micro = String(Math.min(999999, Math.round((t - sec) * 1e6))).padStart(6, "0");      // rounded: the seconds are a float, and flooring lost a microsecond
     return "D" + new Date(sec * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "") + "." + micro + ext;
   }
   // the recording time (UTC, seconds) in a frame's name: the active profile's patterns first, then PyOPIA's own; null if none matches
@@ -285,16 +325,16 @@
     return out;
   }
   // ---- files from this device -----------------------------------------------------------------------------------------------
-  const IMG_EXT = /\.(pgm|tiff?|png)$/i;
+  const imgExt = () => (kindNow() === "silcam" ? /\.(silc|bsilc|bmp)$/i : /\.(pgm|tiff?|png)$/i);
   async function chooseLocal(fileList) {
-    const files = [...fileList], zips = files.filter((f) => /\.zip$/i.test(f.name)), plain = files.filter((f) => IMG_EXT.test(f.name));
-    const info = $("localinfo");
+    const files = [...fileList], zips = files.filter((f) => /\.zip$/i.test(f.name)), plain = files.filter((f) => imgExt().test(f.name));
+    const info = $("localinfo"), what = kindNow() === "silcam" ? "SilCam (.silc, .bsilc or .bmp) images" : "PGM, TIFF or PNG images";
     if (!ready) { info.textContent = "Load PyOPIA first (the panel at the top)."; return; }
-    if (!zips.length && !plain.length) { info.textContent = "None of those are PGM, TIFF or PNG images or zip files."; return; }
+    if (!zips.length && !plain.length) { info.textContent = `None of those are ${what} or zip files.`; return; }
     info.textContent = "Reading the file list…";
     try {
       const entries = plain.map((f) => ({ name: f.name, size: f.size, file: f }));
-      if (zips.length) for (const e of (await call({ type: "scan", files: zips })).entries) entries.push({ name: e.name, size: e.size, zip: { index: e.zip, member: e.member } });
+      if (zips.length) for (const e of (await call({ type: "scan", files: zips, kind: kindNow() })).entries) entries.push({ name: e.name, size: e.size, zip: { index: e.zip, member: e.member } });
       entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       localEntries = entries;
       onFilesChanged();
@@ -302,7 +342,7 @@
       const skipped = files.length - zips.length - plain.length;
       info.textContent = entries.length
         ? `${entries.length.toLocaleString()} frames (${mb.toFixed(0)} MB) from ${plain.length} file${plain.length === 1 ? "" : "s"} and ${zips.length} zip${zips.length === 1 ? "" : "s"}; first ${entries[0].name}, last ${entries[entries.length - 1].name}.${skipped ? ` ${skipped} other file${skipped === 1 ? " was" : "s were"} ignored.` : ""}`
-        : "No PGM, TIFF or PNG images were found in those files.";
+        : `No ${what} were found in those files.`;
     } catch (e) { info.textContent = "Could not read those files: " + e.message; }
   }
   $("pick").addEventListener("click", () => $("picker").click());
@@ -339,18 +379,19 @@
     const t = performance.now();
     await DB.put("latest", {
       v: 1, savedAt: Date.now(), complete, done: meta.done, total: meta.files, range: meta.range, settings: meta.s, planes: meta.planes,
-      summary: fin.summary, zip: fin.zip, particles: fin.particles, sizes: fin.sizes, state: fin.state, localNames: meta.localNames,
+      summary: fin.summary, zip: fin.zip, particles: fin.particles, sizes: fin.sizes, state: fin.state, localNames: meta.localNames, model: meta.model || null,
     });
     $("recovered").hidden = true;       // a newer save replaces the one offered at the top
     return { ms: Math.round(performance.now() - t), kb: Math.round(fin.zip.byteLength / 1024) };
   }
   const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  let stored = null;
+  let stored = null, held = false, shownSaved = null;      // held: this page's engine holds the results on show; shownSaved: the saved run on show, if any
   async function offerRecovery() {
     try { stored = await DB.get("latest"); } catch (e) { stored = null; }
     if (!stored || !stored.summary) return;
-    const s = stored.summary, state = stored.complete ? "finished" : "was interrupted";
-    $("recinfo").textContent = `Files ${stored.range.a} to ${stored.range.b}. The run ${state} after ${stored.done} of ${stored.total} files, with ${s.particles.toLocaleString()} particles. Saved at ${clock(stored.savedAt)} on ${new Date(stored.savedAt).toLocaleDateString()}.`;
+    const s = stored.summary, today = new Date(stored.savedAt).toDateString() === new Date().toDateString();
+    $("recinfo").textContent = `${stored.complete ? "Finished" : "Interrupted"} after ${stored.done} of ${stored.total} files, ${s.particles.toLocaleString()} particles ` +
+      `(saved ${clock(stored.savedAt)}${today ? "" : " on " + new Date(stored.savedAt).toLocaleDateString()}).`;
     $("recovered").hidden = false;
     $("recresume").hidden = stored.complete || !stored.state;
   }
@@ -358,7 +399,7 @@
   $("recshow").addEventListener("click", () => {
     if (!stored) return;
     showResults({ summary: stored.summary, zip: stored.zip, particles: stored.particles, sizes: stored.sizes },
-                { s: stored.settings, planes: stored.planes, files: stored.total, done: stored.done, stopped: !stored.complete, peak: null, range: stored.range, recovered: stored.savedAt });
+                { s: stored.settings, planes: stored.planes, files: stored.total, done: stored.done, stopped: !stored.complete, peak: null, range: stored.range, recovered: stored.savedAt, saved: stored });
   });
   $("recsave").addEventListener("click", () => {
     if (!stored) return;
@@ -524,14 +565,15 @@
     if (!problem && !allMode && r.n <= nbg) problem = `The first ${nbg} files build the background, so choose more than ${nbg} files or a smaller background window.`;
     if (!problem && resume && r.n !== resume.total) problem = "The files selected are not those of the saved run.";
     if (problem) return showError(problem);
-    const files = cont ? cont.files : selectedFiles(), planes = nPlanes(s.depth), localNames = files.map((f) => f.local.name);
+    const files = cont ? cont.files : selectedFiles(), silcam = s.instrument.kind === "silcam", planes = silcam ? 0 : nPlanes(s.depth), localNames = files.map((f) => f.local.name);
+    const model = silcam ? (resume && resume.model) || (cont && cont.model) || modelBytes : null;       // the classifier model, kept with a saved run so it can be resumed
     let every = Math.round(s.output.autosave_every) || 0;
     $("autosave").hidden = true;
     busy = true; stopRequested = false;
     lock(true);
     $("pbar").hidden = false;
     $("pbar").removeAttribute("value");
-    store.set(KEYS.batch, { planes, mb: memoryMb(s, planes) });
+    store.set(KEYS.batch, { planes, silcam, mb: silcam ? silcamMb(s) : memoryMb(s, planes) });
     let peak = cont ? cont.peak : 0;
     const track = (r) => { peak = Math.max(peak, r.heap); return r; };      // the largest WebAssembly memory seen
     try {
@@ -539,6 +581,8 @@
       const start = cont ? cont.done : resume ? resume.done : 0;
       if (!cont) {
         const msg = { type: "begin", settings: s, context: { page_version: build ? build.pyopia_web : null, browser: navigator.userAgent } }, transfer = [];
+        if (model) { msg.model = model.slice(0); transfer.push(msg.model); }
+        held = false;                                    // the engine now holds this run, not the results on show
         if (resume) {
           msg.resume = { zip: resume.zip.slice(0), state: resume.state.slice(0), rows: resume.summary.files_table, prior_seconds: resume.summary.total_seconds };
           transfer.push(msg.resume.zip, msg.resume.state);
@@ -580,7 +624,7 @@
           try {
             $("procinfo").textContent = `File ${done} of ${files.length}. Autosaving…`;
             const cp = track(await call({ type: "finish" }));
-            const r2 = await saveCheckpoint(cp, { s, planes, files: files.length, done, range: r, localNames }, false);
+            const r2 = await saveCheckpoint(cp, { s, planes, files: files.length, done, range: r, localNames, model }, false);
             autosaveNote(`Autosaved after ${done} files at ${clock(Date.now())} (${r2.kb} KB, ${r2.ms} ms). If this page restarts, the results so far can be recovered.`);
           } catch (e) { autosaveNote("Autosave failed: " + ((e && e.message) || e)); every = 0; }
         }
@@ -595,10 +639,10 @@
         const why = fin.summary.files_table.filter((r) => r.status === "skipped").slice(0, 3).map((r) => `${r.name}: ${r.reason}`).join(" ");
         throw new Error((stopRequested ? "Stopped before any file was analysed, so there are no results." : "No files were analysed.") + (why ? " Skipped: " + why : ""));
       }
-      const meta = { s, planes, files: files.length, done, stopped: stopRequested, peak, range: r, localNames, resumedAt: cont ? cont.done : resume ? resume.done : null };
+      const meta = { s, planes, files: files.length, done, stopped: stopRequested, peak, range: r, localNames, model, resumedAt: cont ? cont.done : resume ? resume.done : null };
       showResults(fin, meta);
       remember({ ok: peak });
-      if (stopRequested && done < files.length) lastRun = { s, planes, range: r, files, done, peak };
+      if (stopRequested && done < files.length) lastRun = { s, planes, range: r, files, done, peak, model };
       else { lastRun = null; showResumeHere(false); }
       if (every > 0) {
         try { autosaveNote(`The results are also kept in this browser (${(await saveCheckpoint(fin, meta, !stopRequested)).kb} KB) until you discard them or start another run.`); }
@@ -636,18 +680,18 @@
     const s = fin.summary;
     $("results").hidden = false;
     const notes = [];
-    if (meta.recovered) notes.push(`Recovered from the autosave made at ${clock(meta.recovered)}.`);
+    if (meta.recovered) notes.push(`Saved run, ${clock(meta.recovered)}.`);
     if (meta.resumedAt != null) notes.push(`Resumed after file ${meta.resumedAt}.`);
     if (s.skipped) {
       const names = s.files_table.filter((r) => r.status === "skipped").slice(0, 3).map((r) => r.name).join(", ");
       notes.push(`${s.skipped} file${s.skipped === 1 ? " was" : "s were"} skipped, with the reason in the file table and in files.csv: ${names}${s.skipped > 3 ? ", and more" : ""}.`);
     }
-    if (meta.stopped) notes.push(`${meta.recovered ? "The run stopped" : "Stopped early"} after ${meta.done} of ${meta.files} files, so these are partial results.`);
+    if (meta.stopped) notes.push(`${meta.recovered ? "Interrupted" : "Stopped early"} after ${meta.done} of ${meta.files} files, so these are partial results.`);
     $("resnote").hidden = !notes.length;
     $("resnote").textContent = notes.join(" ");
     const dl = $("sumdl");
     dl.replaceChildren();
-    const mL = s.sample_volume_litres_per_image * 1000;
+    const mL = s.sample_volume_litres_per_image * 1000, silcam = !!(meta.s.instrument && meta.s.instrument.kind === "silcam");
     const v = s.versions || {};
     const rows = [
       ["PyOPIA", pyopiaVersion(v)],
@@ -656,8 +700,9 @@
       ["Particles", s.particles.toLocaleString()],
       ["Particles per image", String(s.per_image)],
       ["Median volume diameter", s.median_volume_diameter_um == null ? "none found" : `${s.median_volume_diameter_um} µm`],
-      ["Sample volume per image", `${mL.toFixed(2)} mL (${meta.s.depth.max_z - meta.s.depth.min_z} mm deep)`],
-      ["Depth planes", `${meta.planes}`],
+      ["Sample volume per image", `${mL.toFixed(2)} mL (${silcam ? meta.s.optics.path_length_mm + " mm path" : (meta.s.depth.max_z - meta.s.depth.min_z) + " mm deep"})`],
+      ...(silcam ? [] : [["Depth planes", `${meta.planes}`]]),
+      ...(s.class_counts ? [["Classes", Object.entries(s.class_counts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k.replace(/_/g, " ")} ${n.toLocaleString()}`).join(", ") || "none"]] : []),
       ["Time", `${fmtTime(s.total_seconds)} (${(s.total_seconds / Math.max(1, s.files)).toFixed(1)} s per file)`],
       ["WebAssembly memory", meta.peak == null ? "not measured for recovered results" : `${meta.peak} MB`],
     ];
@@ -673,10 +718,15 @@
     const sel = $("imgsel");
     sel.replaceChildren();
     for (const r of s.files_table) if (r.image) { const o = el("option", `${r.index + 1}: ${stem(r.name)}`); o.value = r.index; sel.append(o); }
-    if (meta.recovered) sel.replaceChildren();          // the images are in the saved zip; viewing them needs PyOPIA loaded
-    $("focimg").hidden = !sel.options.length;
-    $("imgcap").textContent = sel.options.length ? "" : meta.recovered ? "The focused images are in the saved zip." : "No focused images were kept (see the Outputs setting).";
-    if (sel.options.length) showImage();
+    held = !meta.recovered;                            // saved results are taken up by the engine when a montage or an image is asked for
+    shownSaved = meta.recovered ? meta.saved : null;
+    resetMontage(true, meta.recovered ? "Made from the saved run's particle images. PyOPIA must be loaded first." : "");
+    const img = $("focimg");
+    if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
+    img.hidden = true;
+    $("imgcap").textContent = sel.options.length ? "" : "No focused images were kept (see the Outputs setting).";
+    $("focpanel").hidden = silcam;                     // SilCam images have no focused image
+    if (sel.options.length && $("focpanel").open) showImage();
     outputs = {
       base: outputBase(meta.range),
       zip: new Blob([fin.zip], { type: "application/zip" }),
@@ -686,8 +736,8 @@
     $("savemsg").textContent = "";
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  // the size distribution as bars on linear axes, or as points on log-log axes (the usual way to read a particle size distribution)
-  let chartData = null, chartMode = local.get(CHART_KEY) === "loglog" ? "loglog" : "bars", axisMode = local.get(AXIS_KEY) === "full" ? "full" : "decades";
+  // the size distribution as points on log-log axes, the usual way to read a particle size distribution
+  let chartData = null, axisMode = local.get(AXIS_KEY) === "full" ? "full" : "decades";
   const ns = "http://www.w3.org/2000/svg";
   const svgOf = (VW, VH, label) => {
     const svg = document.createElementNS(ns, "svg");
@@ -703,31 +753,11 @@
     const host = $("chart"), note = $("chartnote");
     host.replaceChildren();
     note.hidden = true;
-    for (const [id, mode] of [["chart-bars", "bars"], ["chart-loglog", "loglog"]]) $(id).setAttribute("aria-pressed", String(chartMode === mode));
-    $("axislabel").hidden = chartMode !== "loglog";
     $("chart-axis").value = axisMode;
     $("chart-save").disabled = !chartData;
     if (!chartData) return;
     if (!chartData.count.some((c) => c > 0)) { host.append(el("p", "No particles were found.", "muted")); return; }
-    if (chartMode === "loglog") drawLogLog(chartData, host, note); else drawBars(chartData, host);
-  }
-  function drawBars(sc, host) {
-    const idx = sc.count.map((c, i) => (c > 0 ? i : -1)).filter((i) => i >= 0);
-    const lo = Math.max(0, idx[0] - 1), hi = Math.min(sc.count.length - 1, idx[idx.length - 1] + 1), n = hi - lo + 1;
-    const vals = sc.per_um_per_litre.slice(lo, hi + 1), max = Math.max(...vals, 1e-12);
-    const VW = 340, VH = 170, L = 8, R = 8, T = 10, B = 34, bw = (VW - L - R) / n;
-    const { svg, add } = svgOf(VW, VH, "Number of particles per micrometre per litre in each size class");
-    add("line", { x1: L, y1: VH - B, x2: VW - R, y2: VH - B });
-    vals.forEach((v, i) => { const h = (v / max) * (VH - B - T); if (h > 0) add("rect", { class: "bar", x: L + i * bw + 0.5, y: VH - B - h, width: Math.max(1, bw - 1), height: h }); });
-    const ticks = Math.min(5, n);
-    for (let k = 0; k < ticks; k++) {
-      const i = Math.round((k * (n - 1)) / Math.max(1, ticks - 1)), x = L + i * bw + bw / 2;
-      add("line", { x1: x, y1: VH - B, x2: x, y2: VH - B + 3 });
-      add("text", { x, y: VH - B + 13, "text-anchor": "middle" }, String(Math.round(sc.mid_um[lo + i])));
-    }
-    add("text", { x: VW / 2, y: VH - 4, "text-anchor": "middle" }, "particle size (µm, equivalent diameter)");
-    add("text", { x: L, y: T - 1, "text-anchor": "start" }, `peak ${max.toPrecision(3)} per µm per litre`);
-    host.append(svg);
+    drawLogLog(chartData, host, note);
   }
   // the edges of PyOPIA's size classes; a results record from before they were kept gets them from PyOPIA's own proportions
   const classEdges = (sc) => sc.edges_um || [...sc.mid_um.map((m) => m * 0.91), sc.mid_um[sc.mid_um.length - 1] * 0.91 * (sc.mid_um[1] / sc.mid_um[0])];
@@ -787,7 +817,6 @@
     const paint = (selector, attrs) => c.querySelectorAll(selector).forEach((e) => { for (const k in attrs) e.setAttribute(k, attrs[k]); });
     paint("line", { stroke: GRID, "stroke-width": "1" });
     paint("line.minor", { "stroke-width": "0.5", opacity: "0.6" });
-    paint("rect.bar", { fill: DATA });
     paint("circle.pt", { fill: DATA });
     paint("path.ln", { fill: "none", stroke: DATA, "stroke-width": "1.5" });
     paint("text", { fill: INK, "font-size": "9", "font-family": "sans-serif" });
@@ -800,14 +829,99 @@
   }
   $("chart-save").addEventListener("click", () => {
     const svg = plotSvg();
-    if (svg) saveFile(`${(outputs && outputs.base) || "pyopia-web"}-size-distribution${chartMode === "loglog" ? "-loglog" : ""}.svg`, new Blob([svg], { type: "image/svg+xml" }), $("chartmsg"));
+    if (svg) saveFile(`${(outputs && outputs.base) || "pyopia-web"}-size-distribution.svg`, new Blob([svg], { type: "image/svg+xml" }), $("chartmsg"));
   });
   $("chart-axis").addEventListener("change", () => { axisMode = $("chart-axis").value === "full" ? "full" : "decades"; local.set(AXIS_KEY, axisMode); renderChart(); });
-  for (const [id, mode] of [["chart-bars", "bars"], ["chart-loglog", "loglog"]]) $(id).addEventListener("click", () => { chartMode = mode; local.set(CHART_KEY, mode); renderChart(); });
+  // ---- the classifier model, chosen on the page and kept in memory: it goes to the engine at the start of a run and is saved with a saved run -----
+  let modelBytes = null, modelName = "";
+  function clearModel(text) {
+    modelBytes = null;
+    modelName = "";
+    $("modelclear").hidden = true;
+    $("modelinfo").textContent = text || "";
+  }
+  async function checkModel() {
+    try {
+      const r = await call({ type: "model", model: modelBytes.slice(0) });
+      $("modelinfo").textContent = `${modelName}: ${r.info.classes.length} classes (${r.info.classes.join(", ")}), images of ${r.info.size} pixels, SHA-256 ${r.info.sha256.slice(0, 12)}…`;
+    } catch (e) { clearModel(`${modelName} cannot be used: ${e.message}`); }
+  }
+  $("modelpick").addEventListener("click", () => $("modelfile").click());
+  $("modelfile").addEventListener("change", async () => {
+    const f = $("modelfile").files[0];
+    $("modelfile").value = "";
+    if (!f) return;
+    if (f.size > 64 * 1024 * 1024) { clearModel("That file is larger than the 64 MB this page reads."); return; }
+    modelBytes = await f.arrayBuffer();
+    modelName = f.name;
+    $("modelclear").hidden = false;
+    if (ready) await checkModel(); else $("modelinfo").textContent = `${f.name} (${Math.round(f.size / 1024)} KB). It is checked when the run starts.`;
+  });
+  $("modelclear").addEventListener("click", () => clearModel(""));
+  // ---- the montage: PyOPIA's packing of the particle images, made from the run held by this page ----------------------------------
+  let montageUrl = null, montageBlob = null;
+  function resetMontage(available, why) {
+    if (montageUrl) URL.revokeObjectURL(montageUrl);
+    montageUrl = montageBlob = null;
+    $("montimg").hidden = true;
+    $("mont-save").hidden = true;
+    $("mont-make").disabled = !available;
+    $("montcap").textContent = why || "";
+    $("montmsg").textContent = "";
+  }
+  // a circular montage tries every particle and has a relative scale, a square one has a number of particles
+  function montageControls() {
+    const circular = $("mont-layout").value === "circular";
+    $("mont-count").disabled = circular;
+    $("mont-relscale").disabled = !circular;
+  }
+  $("mont-layout").addEventListener("change", montageControls);
+  montageControls();
+  // saved results shown after a reload are not in the engine: it takes up the saved run first, as a resume does, so its images can be used
+  async function takeUpSaved() {
+    if (held) return true;
+    if (!shownSaved) return false;
+    if (!ready) throw new Error("Load PyOPIA first (the panel at the top).");
+    if (busy) throw new Error("Wait for the run to finish.");
+    const st = shownSaved;
+    const msg = { type: "begin", settings: st.settings, context: { page_version: build ? build.pyopia_web : null, browser: navigator.userAgent },
+                  resume: { zip: st.zip.slice(0), state: (st.state || new ArrayBuffer(0)).slice(0), rows: st.summary.files_table, prior_seconds: st.summary.total_seconds } };
+    const moved = [msg.resume.zip, msg.resume.state];
+    if (st.model) { msg.model = st.model.slice(0); moved.push(msg.model); }
+    await call(msg, moved);
+    held = true;
+    return true;
+  }
+  $("mont-make").addEventListener("click", async () => {
+    const circular = $("mont-layout").value === "circular";
+    const count = Math.round(Number($("mont-count").value)), rel = Number($("mont-relscale").value);
+    if (!circular && !(count >= 1 && count <= 5000)) { $("montcap").textContent = "Particles must be a whole number from 1 to 5000."; return; }
+    if (circular && !(rel >= 0.05 && rel <= 1)) { $("montcap").textContent = "Relative scale must be a number from 0.05 to 1."; return; }
+    const btn = $("mont-make");
+    btn.disabled = true;
+    $("montcap").textContent = "Making the montage…";
+    try {
+      await takeUpSaved();
+      const r = await call({ type: "montage", size: Number($("mont-size").value), count: circular ? 1 : count, enhance: $("mont-enhance").checked, layout: $("mont-layout").value, relScale: circular ? rel : 1 });
+      if (!r.info) { resetMontage(true, "There are no particle images to show yet. A run saved by an older version of this page did not keep them."); return; }
+      resetMontage(true, "");
+      montageBlob = new Blob([r.png], { type: "image/png" });
+      montageUrl = URL.createObjectURL(montageBlob);
+      $("montimg").src = montageUrl;
+      $("montimg").hidden = false;
+      $("mont-save").hidden = false;
+      const i = r.info, bar = i.scale_um >= 1000 ? i.scale_um / 1000 + " mm" : i.scale_um + " µm";
+      $("montcap").textContent = (i.layout === "square" ? `Square layout: ${i.attempted} of ${i.available} particles tried` : `Circular layout, largest first: all ${i.available} particles tried at relative scale ${i.rel_scale}`) +
+        `, at the camera's own pixel size (scale bar ${bar}). Particles that do not fit are left out. Placement is random but fixed, so the same results give the same montage.`;
+    } catch (e) { resetMontage(true, e.message.startsWith("Load PyOPIA") || e.message.startsWith("Wait") ? e.message : "Could not make the montage: " + e.message); } finally { btn.disabled = false; }
+  });
+  $("mont-save").addEventListener("click", () => montageBlob && saveFile(`${(outputs && outputs.base) || "pyopia-web"}-montage.png`, montageBlob, $("montmsg")));
+  // ---- the focused image of one file, closed until it is opened; saved results take the engine up first, as for a montage -------------
   async function showImage() {
     const i = Number($("imgsel").value);
     try {
-      const r = await call({ type: "image", index: i });
+      await takeUpSaved();
+      const r = await call({ type: "image", index: i, enhance: $("foc-enhance").checked });
       const url = URL.createObjectURL(new Blob([r.png], { type: "image/png" }));
       const img = $("focimg");
       if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
@@ -815,8 +929,10 @@
       img.src = url;
       img.hidden = false;
       $("imgcap").textContent = "Particles brought into focus at their own depths; the background is white.";
-    } catch (e) { $("imgcap").textContent = "Could not load the image: " + e.message; }
+    } catch (e) { $("imgcap").textContent = e.message.startsWith("Load PyOPIA") || e.message.startsWith("Wait") ? e.message : "Could not load the image: " + e.message; }
   }
+  $("focpanel").addEventListener("toggle", () => { if ($("focpanel").open && $("imgsel").options.length && !$("focimg").dataset.url) showImage(); });
+  $("foc-enhance").addEventListener("change", () => { if ($("imgsel").options.length && $("focpanel").open) showImage(); });
   $("imgsel").addEventListener("change", showImage);
 
   // ---- saving ---------------------------------------------------------------------------------------------------------
@@ -925,7 +1041,7 @@
   if (prevBatch) {
     store.del(KEYS.batch);
     if (prevBatch.mb) remember({ fail: prevBatch.mb });
-    notice(`The page restarted while processing files with ${prevBatch.planes} depth planes. That usually means the browser ran out of memory. Try fewer planes (a larger step or a shallower volume). Results up to the last autosave are offered at the top of the page.`);
+    notice(`The page restarted while processing ${prevBatch.silcam ? "SilCam images" : `files with ${prevBatch.planes} depth planes`}. That usually means the browser ran out of memory. Try ${prevBatch.silcam ? "a smaller background window" : "fewer planes (a larger step or a shallower volume)"}. Results up to the last autosave are offered at the top of the page.`);
   }
   setReady(false);
   showDevice();

@@ -149,8 +149,8 @@ def main():
         source = f"PyOPIA {cfg['wheels']['pyopia']['version']} from PyPI, unmodified"
         zip_tree(os.path.join(engine, 'pyopia.zip'),
                  [(n, d) for n, d in wheel_files(wheels['pyopia'], lambda n: n.startswith('pyopia/tests/'))]
-                 + [('pyopia_web.py', open(os.path.join(ROOT, 'pysrc', 'pyopia_web.py'), 'rb').read()),
-                    ('build_info.json', json.dumps({'source': source}).encode())])
+                 + [(fn, open(os.path.join(ROOT, 'pysrc', fn), 'rb').read()) for fn in sorted(os.listdir(os.path.join(ROOT, 'pysrc'))) if fn.endswith('.py')]
+                 + [('build_info.json', json.dumps({'source': source}).encode())])
         zip_tree(os.path.join(engine, 'extras.zip'), [f for n in ('toml', 'h5netcdf', 'tifffile') for f in wheel_files(wheels[n])])
         sizes = {fn: os.path.getsize(os.path.join(engine, fn)) for fn in sorted(os.listdir(engine)) if fn != 'files.json'}
         json.dump(sizes, open(os.path.join(engine, 'files.json'), 'w'))

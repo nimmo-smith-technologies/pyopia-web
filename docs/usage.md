@@ -4,7 +4,7 @@
 
 1. **Load the engine.** The first visit downloads Python and the libraries; later visits use the browser cache. The page shows
    the Python, Pyodide, PyOPIA and library versions.
-2. **Settings.** Use the form or load a PyOPIA `config.toml`. Depth planes = `(maxZ - minZ) / stepZ + 1`. The default step is 5 mm (11 planes over 50 mm), which keeps memory low; a smaller step gives finer depth resolution and needs more. The page estimates
+2. **Settings.** Use the form. Depth planes = `(maxZ - minZ) / stepZ + 1`. The default step is 5 mm (11 planes over 50 mm), which keeps memory low; a smaller step gives finer depth resolution and needs more. The page estimates
    memory from image size and planes before you start.
 
    **About the data (optional).** Title, project, instrument, station, creator, creator email and web address, institution and a licence for the
@@ -23,14 +23,56 @@
 4. **Process.** Choose the first and last file and a background method: static (the first N usable files), moving average, or all files. Skipped files do not count towards N.
    Progress is saved in the browser every few files, so a closed tab can resume.
 5. **Results.** View and save one zip: particle table, size distribution, PyOPIA NetCDF statistics (opens with `xarray`), focused
-   images, the settings and a versions summary. `processing.json` records the pipeline as PyOPIA ran it and, for each page load that
+   images, the particle images PyOPIA kept (`rois/`, one file per recording time), the settings and a versions summary. `processing.json` records the pipeline as PyOPIA ran it and, for each page load that
    worked on the run (two after a resume), the time, page version, browser, Python and Pyodide versions and every installed package with
    its version. Every row of the particle table names the file as you named it and carries the
    recording time PyOPIA found. `files.csv` lists every file in order with its status (background, analysed or skipped), the reason
    for any skip, its particle count and the seconds it took, so each result can be traced to its input and each skipped file is accounted for.
-   The size distribution shows as bars or on log-log axes (points joined across neighbouring classes; a class with no particles is left out, since a log axis
-   cannot show zero). The page remembers which you chose. On log-log axes a second choice sets the size axis: whole decades around the data, or the full range of PyOPIA's size classes
-   (the same for every run, so plots can be compared). **Save plot (SVG)** saves the plot shown, on a white background.
+   The size distribution is drawn on log-log axes (points joined across neighbouring classes; a class with no particles is left out, since a log axis
+   cannot show zero). The size axis runs over whole decades around the data or over the full range of PyOPIA's size classes (the same for every
+   run, so plots can be compared). **Save plot (SVG)** saves the plot, on a white background. The focused image of any file is in a panel that
+   starts closed, with an option to enhance its contrast.
+
+   **Montage.** Make montage packs the particle images onto one canvas with PyOPIA's own montage code. A square layout spreads about N
+   particles (the Particles box) over the canvas. A circular layout tries every particle, largest first, inside a circle whose area is the
+   relative scale (1 is the whole canvas) of the canvas: set it in proportion to the amount of data when comparing montages. Canvas size and
+   contrast enhancement are set beside the button. Enhancement is on by default, because focused holographic particles are pale. A scale bar
+   shows the camera's own pixel size. Placement is random but fixed, so the same results give the same montage. Save montage (PNG) saves it.
+   After a reload, Show on the saved run offers the same montage and focused images once PyOPIA is loaded. The saved zip also works with
+   PyOPIA's own command: unpack it and run `pyopia make-montage stats-STATS.nc` in that folder (checked with PyOPIA 2.19.0).
+
+
+## SilCam images
+
+Choose "SilCam images" under Images from in Settings (or press the SilCam profile button). The page then takes `.silc`, `.bsilc` and
+`.bmp` files, or zips of them, and shows the settings that apply to them: pixel size, the path length of the sample volume, the
+segmentation threshold, and the background. The settings and the steps are PyOPIA's own for these images (`pyopia.instrument.silcam.generate_config`),
+and a run gave the same particles as PyOPIA's own pipeline at the same library versions (101 particles in five images of PyOPIA's example set).
+
+- **File names.** The recording time comes from the name, as `D<yyyymmddThhmmss.ffffff>.silc`. A file with any other name is skipped, with the reason.
+- **Checks before reading.** A `.silc` or `.bsilc` file is a NumPy array. Its header is read first: the array must be 8-bit, of the shape the
+  suffix needs, between 16 x 16 and 16 million pixels, and exactly as long as the header says. Nothing in the file is run. A file that fails is
+  skipped, with the reason, and the run carries on. Bitmaps must be 8-bit colour.
+- **Background.** The default is PyOPIA's moving average of 5 files, with the image divided by it. The first 5 files build it and give no results.
+  The same settings as for holograms are offered: other window sizes, a static background from the first files, or from all of them.
+  The result depends strongly on the background: with the example images, a background of 1 file gave 894 particles in the 9 images analysed and a background of 5 files gave 101 in 5.
+- **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels), and the background keeps several. Measured in Chromium
+  with ten example images, the engine's heap peaked at 1,575, 1,793, 2,158 and 2,644 MB with a moving average of 1, 2, 3 and 5 files, and at
+  1,306 MB with a background from all the files. The page estimates 456 MB + 122 MB x (8 + 2 x window), assuming images of the example size,
+  and warns as it does for holograms. I have not measured SilCam runs on a phone or tablet.
+- **Classification.** Optionally choose a PyOPIA classifier model (a `.keras` file) under Settings. The page does not use Keras. It reads the
+  file's configuration and weights as data, refuses a model with any layer or setting it does not compute, and runs the network with NumPy.
+  It reproduced PyOPIA's own classifier (TensorFlow 2.21.0, Keras 3.15.1) to within 2e-6 in probability, and gave the same class for every one of 162 test
+  images and 101 particles. The particle table gains `predicted_class` and a `probability_` column for each class, and the results list the class counts.
+  The model's SHA-256 is recorded in `processing.json` and in the results file. It took about 0.2 s a particle in the browser (36 s against 14 s for 101 particles).
+  The model is saved with an interrupted run, so a resume needs no second choice.
+- **Results.** As for holograms, without depth or focused images. The montage is in colour. The size distribution and everything else are the same.
+- **Sample data.** PyOPIA's ten example images are in `pyopia-example-images-10.zip`, and its default classifier is
+  `pyopia-default-classifier-20250409.keras`, both on PyOPIA's sample-data host (`pysilcam.blob.core.windows.net/test-data/`). I found no licence statement for them.
+
+A result depends on the library versions. Run natively at PyOPIA's own pinned scikit-image (0.24.0, with numpy 2.5.4 and pandas 2.3.3), the same ten images
+gave 103 particles, two more than at the page's versions (scikit-image 0.26.0, numpy 2.4.6, pandas 3.0.2). I have not isolated which version causes it.
+`processing.json` in each results zip records the versions.
 
 ## Profiles
 

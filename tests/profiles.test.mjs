@@ -19,12 +19,16 @@ const fields = [
 const instrument = (over) => ({ kind: "instrument", id: "demo", label: "Demo", settings: { "optics.pixel_um": 3 }, ...over });
 const BASE = "https://example.org/pyopia-web/";
 
-test("the shipped sample profile and index are valid", () => {
-  const sample = JSON.parse(readFileSync(new URL("../site/profiles/sample.json", import.meta.url), "utf8"));
-  const v = P.validateInstrument(sample, schema.fields);
-  assert.equal(v.ok, true, v.errors.join("; "));
-  assert.deepEqual(v.ignored, []);
-  assert.equal(JSON.parse(readFileSync(new URL("../site/profiles/index.json", import.meta.url), "utf8")).instruments[0], "sample.json");
+test("the shipped profiles and index are valid", () => {
+  const index = JSON.parse(readFileSync(new URL("../site/profiles/index.json", import.meta.url), "utf8"));
+  assert.deepEqual(index.instruments, ["sample.json", "silcam.json"]);
+  for (const file of index.instruments) {
+    const profile = JSON.parse(readFileSync(new URL("../site/profiles/" + file, import.meta.url), "utf8"));
+    const v = P.validateInstrument(profile, schema.fields);
+    assert.equal(v.ok, true, `${file}: ${v.errors.join("; ")}`);
+    assert.deepEqual(v.ignored, [], file);
+    assert.ok(profile.settings["instrument.kind"], `${file} says what kind of images it is for`);
+  }
 });
 
 test("an instrument profile is accepted, and unknown settings are ignored and listed", () => {

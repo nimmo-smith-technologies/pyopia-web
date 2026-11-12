@@ -26,8 +26,16 @@ test("a run cut off by a page reload resumes from its autosave to exactly the un
   await page.waitForFunction(() => /Autosaved after/.test(document.getElementById("autosave").textContent), null, { timeout: 300000 });
   await page.reload();                                                       // the worker, and the run with it, is gone
   await page.waitForFunction(() => !document.getElementById("recovered").hidden, null, { timeout: 30000 });
-  assert.match(await text(page, "#recinfo"), /was interrupted after \d+ of 12 files/);
+  assert.match(await text(page, "#recinfo"), /^Interrupted after \d+ of 12 files, [\d,]+ particles \(saved /);
   await loadEngine(page);
+  // the saved results can be shown, and still give a montage and a focused image: the engine takes the saved run up first
+  await page.click("#recshow");
+  assert.equal(await page.evaluate(() => document.getElementById("mont-make").disabled), false, "a montage can be made from saved results");
+  await page.click("#mont-make");
+  await page.waitForFunction(() => !document.getElementById("montimg").hidden, null, { timeout: 120000 });
+  assert.match(await text(page, "#montcap"), /^Square layout: \d+ of \d+ particles tried/);
+  await page.evaluate(() => { document.getElementById("focpanel").open = true; });
+  await page.waitForFunction(() => !document.getElementById("focimg").hidden && document.getElementById("focimg").naturalWidth > 0, null, { timeout: 60000 });
   await chooseFiles(page, chosen(), 18);                                    // the browser does not keep chosen files, so they are chosen again
   await page.click("#recresume");
   await done(page);

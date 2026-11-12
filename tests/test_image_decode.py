@@ -102,3 +102,11 @@ def test_saved_state_reads_back_unchanged(tmp_path):
     second = pyopia_web.Analysis(settings, str(tmp_path / 'b'))
     second.restore(first.zip_bytes({}), first.state_bytes(), [], 0)
     pd.testing.assert_frame_equal(second.part_all(), first.part_all(), check_dtype=False)      # the datetime unit differs between pandas 2 and 3
+
+
+def test_an_image_that_declares_more_pixels_than_the_page_reads_is_refused():
+    out = io.BytesIO()
+    Image.new('L', (5000, 4000)).save(out, 'PNG')              # 20 million pixels in a few kilobytes
+    assert len(out.getvalue()) < 100_000
+    with pytest.raises(ValueError, match='more than the 16 million'):
+        pyopia_web.check_grey8(out.getvalue())

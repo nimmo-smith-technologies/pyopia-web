@@ -43,10 +43,8 @@ test("12 sample holograms give exactly the results of a native run, with a movin
   const filled = dist.filter((r) => Number(r[4]) > 0).length;
   const used = dist.map((r, i) => (Number(r[4]) > 0 ? i : -1)).filter((i) => i >= 0);
   const gaps = dist.slice(used[0], used[used.length - 1] + 1).some((r) => Number(r[4]) <= 0);      // empty classes between filled ones are left out
-  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart rect.bar").length > 0), true, "bars are the default");
-  await p.page.click("#chart-loglog");
+  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart rect, #chart-bars").length), 0, "there is no bar chart");
   assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart circle.pt").length), filled);
-  assert.equal(await p.page.evaluate(() => document.getElementById("chart-loglog").getAttribute("aria-pressed")), "true");
   assert.match(await text(p.page, "#chart svg"), /particle size.*per µm per litre/);
   assert.equal(await p.page.evaluate(() => !document.getElementById("chartnote").hidden), gaps, "the note appears when empty classes lie between filled ones");
   assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart line.edge").length), 0, "no marks at the size class edges");
@@ -58,15 +56,59 @@ test("12 sample holograms give exactly the results of a native run, with a movin
   for (const decadeLabel of ["10", "100", "1000", "10000"]) assert.ok(labels.includes(decadeLabel), `the full axis is labelled ${decadeLabel}`);
   // the plot is saved as a stand-alone SVG on a white page, without the page's theme variables
   const [download] = await Promise.all([p.page.waitForEvent("download"), p.page.click("#chart-save")]);
-  assert.match(download.suggestedFilename(), /-size-distribution-loglog\.svg$/);
+  assert.match(download.suggestedFilename(), /-size-distribution\.svg$/);
   const svg = fs.readFileSync(await download.path(), "utf8");
   assert.match(svg, /^<\?xml[^>]*\?>\s*<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   assert.equal((svg.match(/<circle /g) || []).length, filled);
   assert.ok(svg.includes('fill="#ffffff"') && !svg.includes("var("), "a white background and plain colours");
   assert.match(await text(p.page, "#chartmsg"), /Downloaded .*\.svg/);
-  await p.page.click("#chart-bars");
-  assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart circle.pt").length), 0);
-  assert.equal(await p.page.evaluate(() => document.getElementById("axislabel").hidden), true, "the axis choice belongs to the log-log view");
+  // a montage of the particles, made from the run this page holds: the same results give the same picture, and it can be saved
+  const makeMontage = async (caption) => {
+    await p.page.click("#mont-make");
+    await p.page.waitForFunction((c) => !document.getElementById("montimg").hidden && c.test(document.getElementById("montcap").textContent), /^(Square|Circular) layout/, { timeout: 120000 });
+    const [d] = await Promise.all([p.page.waitForEvent("download"), p.page.click("#mont-save")]);
+    assert.match(caption, /.*/);
+    return { name: d.suggestedFilename(), png: fs.readFileSync(await d.path()) };
+  };
+  const m1 = await makeMontage("square");
+  assert.match(m1.name, /-montage\.png$/);
+  assert.equal(m1.png.subarray(1, 4).toString(), "PNG");
+  assert.deepEqual([m1.png.readUInt32BE(16), m1.png.readUInt32BE(20)], [1024, 1024]);
+  assert.match(await text(p.page, "#montcap"), /^Square layout: \d+ of \d+ particles tried/);
+  assert.ok((await makeMontage("square again")).png.equals(m1.png), "the same results give the same montage");
+  // a square montage has a number of particles; a circular one tries every particle and has a relative scale instead
+  const off = (id) => p.page.evaluate((i) => document.getElementById(i).disabled, id);
+  assert.deepEqual([await off("mont-count"), await off("mont-relscale")], [false, true]);
+  await p.page.selectOption("#mont-layout", "circular");
+  assert.deepEqual([await off("mont-count"), await off("mont-relscale")], [true, false]);
+  await p.page.selectOption("#mont-size", "512");
+  const m2 = await makeMontage("circular");
+  assert.deepEqual([m2.png.readUInt32BE(16), m2.png.readUInt32BE(20)], [512, 512]);
+  assert.match(await text(p.page, "#montcap"), /^Circular layout, largest first: all (\d+) particles tried at relative scale 1,/);
+  await p.page.fill("#mont-relscale", "0.5");
+  const m3 = await makeMontage("circular, half scale");
+  assert.match(await text(p.page, "#montcap"), /at relative scale 0\.5,/);
+  assert.ok(!m3.png.equals(m2.png), "a smaller relative scale gives a different montage");
+  await p.page.fill("#mont-relscale", "2");
+  await p.page.click("#mont-make");
+  assert.match(await text(p.page, "#montcap"), /Relative scale must be a number from 0\.05 to 1/);
+  // the focused image is in a panel that starts closed; enhancing the contrast changes the picture
+  assert.equal(await p.page.evaluate(() => document.getElementById("focpanel").open), false, "the focused image panel starts closed");
+  await p.page.evaluate(() => { document.getElementById("focpanel").open = true; });
+  await p.page.waitForFunction(() => !document.getElementById("focimg").hidden && document.getElementById("focimg").naturalWidth > 0);
+  const focMean = () => p.page.evaluate(() => {          // the mean brightness of the picture on show (the page's security policy does not allow fetching a blob)
+    const i = document.getElementById("focimg"), c = document.createElement("canvas");
+    c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const g = c.getContext("2d"); g.drawImage(i, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let t = 0; for (let k = 0; k < d.length; k += 4) t += d[k];
+    return t / (d.length / 4);
+  });
+  const plain = await focMean();
+  const before = await p.page.evaluate(() => document.getElementById("focimg").src);
+  await p.page.check("#foc-enhance");
+  await p.page.waitForFunction((b) => document.getElementById("focimg").src !== b && document.getElementById("focimg").complete, before);
+  assert.ok(Math.abs((await focMean()) - plain) > 0.01, "enhancing the contrast changes the focused image");
   assertClean(p);
 });
 

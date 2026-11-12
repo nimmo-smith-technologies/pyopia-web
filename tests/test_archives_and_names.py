@@ -98,6 +98,8 @@ def stats_frame():
 def test_particle_rows_carry_the_files_own_name_and_the_recording_time():
     analysis = pyopia_web.Analysis.__new__(pyopia_web.Analysis)
     analysis.s = {'optics': {'pixel_um': 4.4}}
+    analysis.kind, analysis.labels = 'holo', []
+    analysis.columns = pyopia_web.part_columns('holo')
     rows = analysis._part(stats_frame(), 'run/x.pgm')
     assert list(rows['file']) == ['run/x.pgm'] * 2 and rows['timestamp'].notna().all()
     assert np.allclose(rows['equivalent_diameter_um'], [22.0, 26.4])
@@ -228,6 +230,14 @@ def test_only_the_d_form_gives_a_time_from_the_name(tmp_path):
     assert time_of(tmp_path, 'D20260105T120000.500000.pgm', pgm_with_trailer()) == pd.Timestamp('2026-01-05 12:00:00.5')
     assert time_of(tmp_path, 'D20261301T120000.pgm', pgm_with_trailer()) is None        # month 13
     assert time_of(tmp_path, 'X20260105T120000.pgm', pgm_with_trailer()) is None        # not the documented form
+
+
+def test_only_particle_image_files_named_by_time_are_taken_from_a_checkpoint():
+    ok = ['rois/D20180706T181659.002058.h5', 'rois/D20260105T120000.000000.h5']
+    bad = ['rois/../out/x.h5', 'rois/D20180706T181659.002058.h5/x', '../rois/D20180706T181659.002058.h5', 'rois/notes.txt', 'rois/D20180706T181659.h5',
+           'rois/D2018T1.002058.h5', '/rois/D20180706T181659.002058.h5']
+    assert all(pyopia_web.ROI_ENTRY.fullmatch(n) for n in ok)
+    assert not any(pyopia_web.ROI_ENTRY.fullmatch(n) for n in bad)
 
 
 def test_project_metadata_is_cleaned_and_never_states_a_licence_by_default():

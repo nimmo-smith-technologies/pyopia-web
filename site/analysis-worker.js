@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited
 // Runs PyOPIA (Python, in WebAssembly through Pyodide) for the analysis page. Started as a module worker from this folder.
 //
-// Messages in:  {id, type: "init"}  {id, type: "test_image", width, height}  {id, type: "begin", settings, context?, resume?}  {id, type: "bgadd", name, bytes | zip}  {id, type: "bgdone"}
-//               {id, type: "file", name, source, bytes | zip}  {id, type: "finish"}  {id, type: "image", index}  {id, type: "run", n}
+// Messages in:  {id, type: "init"}  {id, type: "test_image", width, height}  {id, type: "begin", settings, context?, model?, resume?}  {id, type: "bgadd", name, bytes | zip}  {id, type: "bgdone"}
+//               {id, type: "file", name, source, bytes | zip}  {id, type: "finish"}  {id, type: "image", index, enhance}  {id, type: "montage", size, count, enhance, layout, relScale}  {id, type: "run", n}
 // Messages out: {type: "log", text}  and  {id, ok: true, ...} or {id, ok: false, error}
 
 const BASE = new URL("./", import.meta.url).href;
@@ -11,6 +11,14 @@ const VQ = new URL(import.meta.url).search;        // the build version, added t
 let py = null;
 const post = (m, t) => postMessage(m, t || []);
 const log = (text) => post({ type: "log", text });
+// the words of an error: for one raised in Python, the last line of its traceback without the name of the exception class, which is what the user can act on
+function plainError(err) {
+  const msg = String((err && err.message) || err);
+  if (!err || err.name !== "PythonError") return msg.split("\n").slice(-4).join(" | ").slice(0, 600);
+  const last = msg.trim().split("\n").pop(), k = last.indexOf(": ");
+  const words = k >= 0 && /^[\w.]*(Error|Exception)$/.test(last.slice(0, k)) ? last.slice(k + 2) : last;
+  return (words || last).slice(0, 600);
+}
 const heapMB = () => (py ? Math.round(py._module.HEAPU8.length / 1e6) : 0);
 
 // Pyodide downloads its packages without reporting progress, so the files are fetched here first, counting bytes, and Pyodide is
@@ -111,7 +119,7 @@ class BlobFile(io.RawIOBase):
 
 _ZIPS = {}
 
-def scan_zips(files):
+def scan_zips(files, kind='holo'):
     """The image members of each zip as JSON, or the reason a zip was refused; the zips stay open for read_input."""
     import zipfile
     import pyopia_web
@@ -119,7 +127,7 @@ def scan_zips(files):
     entries, total = [], 0
     try:
         for i in range(len(files)):
-            z, members, total = pyopia_web.scan_zip(io.BufferedReader(BlobFile(files[i]), buffer_size=1 << 20), total)
+            z, members, total = pyopia_web.scan_zip(io.BufferedReader(BlobFile(files[i]), buffer_size=1 << 20), total, pyopia_web.suffixes_for(kind))
             _ZIPS[i] = z
             entries += [{'zip': i, 'member': path, 'name': name, 'size': size} for path, name, size in members]
     except ValueError as e:
@@ -135,6 +143,7 @@ def read_input(zip_index, member):
 _A = None
 
 def begin(settings_json, resume_json='', context_json='{}'):
+    import os
     global _A
     import logging, warnings, shutil
     logging.disable(logging.CRITICAL)
@@ -143,7 +152,8 @@ def begin(settings_json, resume_json='', context_json='{}'):
     gc.collect()
     shutil.rmtree('/work', ignore_errors=True)
     import pyopia_web
-    _A = pyopia_web.Analysis(json.loads(settings_json), '/work', json.loads(context_json))
+    model = open('/tmp/model-run.bin', 'rb').read() if os.path.exists('/tmp/model-run.bin') else None      # a classifier model chosen on the page
+    _A = pyopia_web.Analysis(json.loads(settings_json), '/work', json.loads(context_json), model)
     if resume_json:
         r = json.loads(resume_json)
         _A.restore(open('/tmp/resume.zip', 'rb').read(), open('/tmp/resume.state', 'rb').read(), r['rows'], r.get('prior_seconds', 0))
@@ -165,8 +175,20 @@ def run_one(name, source, zip_index, member):
         return json.dumps(_A.skip(source, f"could not be read from the zip ({type(e).__name__})."))
     return json.dumps(_A.run_file(name, data, source))
 
-def get_image(i):
-    open('/tmp/img.png', 'wb').write(_A.image(i))
+def check_model():
+    from pyopia_web_classify import Classifier
+    c = Classifier(model_bytes=open('/tmp/model-check.bin', 'rb').read())
+    return json.dumps({'classes': c.class_labels, 'sha256': c.model_hash, 'size': c.size})
+
+def get_image(i, enhance=False):
+    open('/tmp/img.png', 'wb').write(_A.image(i, bool(enhance)))
+
+def make_montage(size, count, enhance, layout, rel_scale):
+    made = _A.montage(size, count, enhance, layout, rel_scale)
+    if made is None:
+        return json.dumps(None)
+    open('/tmp/montage.png', 'wb').write(made[0])
+    return json.dumps(made[1])
 
 def finish():
     summary, files = _A.finish()
@@ -262,11 +284,14 @@ onmessage = async (e) => {
       }
       py.globals.set("_r", resume);
       py.globals.set("_c", JSON.stringify(m.context || {}));
+      try { py.FS.unlink("/tmp/model-run.bin"); } catch (e) { /* none was kept */ }
+      if (m.model) py.FS.writeFile("/tmp/model-run.bin", new Uint8Array(m.model));
       py.runPython("begin(_s, _r, _c)");
       post({ id: m.id, ok: true, heap: heapMB() });
     } else if (m.type === "scan") {                    // the image members of some zip files chosen on the device
       py.globals.set("_zf", m.files);
-      const scanned = JSON.parse(py.runPython("scan_zips(_zf)"));
+      py.globals.set("_kind", m.kind === "silcam" ? "silcam" : "holo");
+      const scanned = JSON.parse(py.runPython("scan_zips(_zf, _kind)"));
       if (scanned.error) throw new Error(scanned.error);
       post({ id: m.id, ok: true, entries: scanned.entries });
     } else if (m.type === "bgadd") {
@@ -284,7 +309,8 @@ onmessage = async (e) => {
       post({ id: m.id, ok: true, row, heap: heapMB() });
     } else if (m.type === "image") {
       py.globals.set("_i", m.index);
-      py.runPython("get_image(_i)");
+      py.globals.set("_e", !!m.enhance);
+      py.runPython("get_image(_i, _e)");
       const png = py.FS.readFile("/tmp/img.png");
       post({ id: m.id, ok: true, png: png.buffer }, [png.buffer]);
     } else if (m.type === "finish") {
@@ -292,6 +318,17 @@ onmessage = async (e) => {
       const read = (p) => { const b = py.FS.readFile(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
       const out = { zip: read("/tmp/result.zip"), particles: read("/tmp/particles.csv"), sizes: read("/tmp/size_distribution.csv"), state: read("/tmp/state.bin") };
       post({ id: m.id, ok: true, summary, ...out, heap: heapMB() }, [out.zip, out.particles, out.sizes, out.state]);
+    } else if (m.type === "model") {                    // check a classifier model file chosen on the page, and say what it classifies
+      py.FS.writeFile("/tmp/model-check.bin", new Uint8Array(m.model));
+      const info = JSON.parse(py.runPython("check_model()"));
+      post({ id: m.id, ok: true, info });
+    } else if (m.type === "montage") {                 // a montage of the particles found so far, from the images kept for the run
+      py.globals.set("_m", [m.size, m.count, !!m.enhance, m.layout === "circular" ? "circular" : "square", Number(m.relScale) || 1]);
+      const info = JSON.parse(py.runPython("make_montage(*_m.to_py())"));
+      if (!info) return post({ id: m.id, ok: true, info: null, heap: heapMB() });
+      const png = py.FS.readFile("/tmp/montage.png");
+      const buf = png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength);
+      post({ id: m.id, ok: true, info, png: buf, heap: heapMB() }, [buf]);
     } else if (m.type === "run") {
       const t = performance.now();
       py.globals.set("_n", m.n);
@@ -300,6 +337,6 @@ onmessage = async (e) => {
       post({ id: m.id, ok: true, result: out, heap: heapMB() });
     }
   } catch (err) {
-    post({ id: m.id, ok: false, error: String((err && err.message) || err).split("\n").slice(-4).join(" | ").slice(0, 600) });
+    post({ id: m.id, ok: false, error: plainError(err) });
   }
 };

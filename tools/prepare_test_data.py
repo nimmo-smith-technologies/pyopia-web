@@ -2,13 +2,15 @@
 # SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited
 """Prepare the inputs and the expected results for the browser tests in tests/browser.
 
-    python tools/prepare_test_data.py OUTDIR [--sample-zip PATH]
+    python tools/prepare_test_data.py OUTDIR [--sample-zip PATH] [--silcam-zip PATH] [--model PATH]
 
 PyOPIA's sample holograms are downloaded (checked against a pinned SHA-256) unless --sample-zip is given. OUTDIR then holds:
   frames/      the first 12 sample holograms, unchanged
   variants/    copies in other formats and zips: D<time> names as TIFF, PNG and PGM; a zip with junk entries, a folder and reversed
                order; a file with no recording time; a zip over 250 MB
   golden/      the results a native Python run gives for each test, with the same package versions as the page's engine
+  silcam/      PyOPIA's ten example SilCam images (loose, and as the zip they come in) and the default classifier model, each downloaded and
+               checked against a pinned SHA-256
   manifest.json  the settings used and the file lists
 Run it with Python 3.14 and the packages in requirements-golden.txt, so the golden results come from the engine's own versions.
 Nothing it writes is committed."""
@@ -29,6 +31,9 @@ sys.path.insert(0, os.path.join(ROOT, 'pysrc'))
 SAMPLE_URL = 'https://github.com/SINTEF/pyopia/releases/download/sample-data_v2.0.0/holo_test_data_01.zip'
 SAMPLE_SHA256 = 'a9d034ad2ff7e3fd973a3769b39dd6a76bfb0fa6b6df48f817e32336df3e6a6c'
 SAMPLE_BYTES = 47923332
+PYSILCAM_BLOB = 'https://pysilcam.blob.core.windows.net/test-data/'
+SILCAM_ZIP = ('pyopia-example-images-10.zip', '5c1310bb8cec6ad2f0c2852aaaf3ea8aff60de42250e20a725e2e522c0d08001')
+MODEL_FILE = ('pyopia-default-classifier-20250409.keras', 'fecf334a0a2fe1d6b59eb93d7fd5bef30c17064ccecf419e96b7029020ac7095')
 BIG_FRAMES = 140                       # of about 1.9 MB each, stored without compression: over 250 MB
 # settings the tests change from the page's defaults; a larger depth step keeps the runs short
 OVERRIDES = {'depth.step_z': 10, 'output.autosave_every': 2}
@@ -56,10 +61,24 @@ def sample_zip(path, cache):
     return path
 
 
-def page_defaults():
-    """The page's settings and their defaults, read from site/schema.js so there is one list."""
-    out = subprocess.run(['node', '-e', "const s = require('./site/schema.js'); console.log(JSON.stringify(s.fields.map((f) => [f.key, f.def])))"],
-                         cwd=ROOT, capture_output=True, text=True, check=True).stdout
+def pinned_download(name, sha256, path, cache):
+    """A file from PyOPIA's sample data host, or `path`, checked against its pinned SHA-256."""
+    if not path:
+        path = os.path.join(cache, name)
+        if not os.path.exists(path):
+            os.makedirs(cache, exist_ok=True)
+            with urllib.request.urlopen(PYSILCAM_BLOB + name) as r, open(path, 'wb') as fh:
+                shutil.copyfileobj(r, fh)
+    digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    if digest != sha256:
+        raise SystemExit(f"{path}: SHA-256 {digest} is not the pinned {sha256}")
+    return path
+
+
+def page_defaults(kind='holo'):
+    """The page's settings and their defaults for a kind of images, read from site/schema.js so there is one list."""
+    script = f"const s = require('./site/schema.js'); console.log(JSON.stringify(s.fields.map((f) => [f.key, s.defaultFor(f, '{kind}')])))"
+    out = subprocess.run(['node', '-e', script], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     return dict(json.loads(out))
 
 
@@ -72,10 +91,10 @@ def nested(flat):
     return out
 
 
-def run_native(frames, flat_settings, outdir, work):
+def run_native(frames, flat_settings, outdir, work, model=None):
     import pyopia_web
     shutil.rmtree(work, ignore_errors=True)
-    analysis = pyopia_web.Analysis(nested(flat_settings), work)
+    analysis = pyopia_web.Analysis(nested(flat_settings), work, model=model)
     if analysis.bg_all:                 # as the page does: the background is made from every file before any is analysed
         for name, data in frames:
             analysis.bg_add(data, name)
@@ -86,10 +105,15 @@ def run_native(frames, flat_settings, outdir, work):
     os.makedirs(os.path.join(outdir, 'focused'), exist_ok=True)
     for key in ('particles.csv', 'size_distribution.csv', 'files.csv'):
         open(os.path.join(outdir, key), 'wb').write(files[key])
+    os.makedirs(os.path.join(outdir, 'rois'), exist_ok=True)
     for key, data in files.items():
         if key.startswith('focused/'):
             open(os.path.join(outdir, key), 'wb').write(data)
+        elif key.startswith('rois/'):               # the particle images carry the time they were written, so only their names are compared
+            open(os.path.join(outdir, key), 'wb').write(data)
     counts = {k: summary[k] for k in ('files', 'used_for_background', 'processed', 'skipped', 'particles')}
+    if 'class_counts' in summary:
+        counts['class_counts'] = summary['class_counts']
     json.dump(counts, open(os.path.join(outdir, 'counts.json'), 'w'))
 
 
@@ -97,6 +121,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('outdir')
     ap.add_argument('--sample-zip', default=None)
+    ap.add_argument('--silcam-zip', default=None)
+    ap.add_argument('--model', default=None)
     ap.add_argument('--cache', default=os.path.join(os.path.expanduser('~'), '.cache', 'pyopia-web'))
     args = ap.parse_args()
     from PIL import Image
@@ -148,9 +174,27 @@ def main():
         flat = {**defaults, **OVERRIDES, 'background.mode': mode, 'background.window': window}
         run_native(inputs[name][:count], flat, os.path.join(out, 'golden', name), os.path.join(out, 'work'))
         manifest['scenarios'][name] = {'files': count, 'mode': mode, 'window': window}
+    # PyOPIA's ten example SilCam images, loose and as the zip they come in, and the default classifier, with the results of a native run
+    # with and without the classifier (the first five images build the moving average background)
+    silcam_dir = os.path.join(out, 'silcam')
+    os.makedirs(silcam_dir)
+    silcam_zip = pinned_download(*SILCAM_ZIP, args.silcam_zip, args.cache)
+    model_path = pinned_download(*MODEL_FILE, args.model, args.cache)
+    shutil.copy(silcam_zip, os.path.join(silcam_dir, SILCAM_ZIP[0]))
+    shutil.copy(model_path, os.path.join(silcam_dir, 'classifier.keras'))
+    with zipfile.ZipFile(silcam_zip) as z:
+        images = sorted(((os.path.basename(n), z.read(n)) for n in z.namelist() if n.endswith('.silc')), key=lambda t: t[0])
+    for name, data in images:
+        open(os.path.join(silcam_dir, name), 'wb').write(data)
+    silcam_flat = {**page_defaults('silcam'), 'instrument.kind': 'silcam', 'output.autosave_every': 2}
+    model_bytes = open(model_path, 'rb').read()
+    run_native(images, silcam_flat, os.path.join(out, 'golden', 'silcam'), os.path.join(out, 'work'), model_bytes)
+    run_native(images, silcam_flat, os.path.join(out, 'golden', 'silcam-plain'), os.path.join(out, 'work'))
+    manifest['silcam'] = {'images': [n for n, _ in images], 'zip': SILCAM_ZIP[0], 'model_sha256': MODEL_FILE[1]}
     shutil.rmtree(os.path.join(out, 'work'), ignore_errors=True)
     json.dump(manifest, open(os.path.join(out, 'manifest.json'), 'w'), indent=1)
-    print(f"prepared {out}: {len(frames)} frames, {len(variants)} variants, big.zip {big_bytes / 1e6:.0f} MB, golden for {', '.join(SCENARIOS)}")
+    print(f"prepared {out}: {len(frames)} frames, {len(variants)} variants, big.zip {big_bytes / 1e6:.0f} MB, "
+          f"golden for {', '.join(SCENARIOS)}, silcam, silcam-plain")
 
 
 if __name__ == '__main__':

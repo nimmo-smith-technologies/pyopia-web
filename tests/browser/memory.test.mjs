@@ -14,10 +14,10 @@ const remembered = (page) => page.evaluate((k) => JSON.parse(localStorage.getIte
 
 test("with no history the default does not warn, and a 2 mm step is warned about", { timeout: 60000 }, async () => {
   const p = await openPage(browser, site.url);
-  assert.match(await text(p.page, "#derived"), /^11 depth planes, about 1,061 MB of memory\.$/);
+  assert.match(await text(p.page, "#derived"), /^11 depth planes, about 1,061 MB of memory for 1600 x 1200 images\.$/);
   assert.equal(await warns(p.page), false);
   await setSettings(p.page, { "depth.step_z": 2 });
-  assert.match(await text(p.page, "#derived"), /^26 depth planes, about 1,939 MB of memory\. That may not fit in this browser/);
+  assert.match(await text(p.page, "#derived"), /^26 depth planes, about 1,939 MB of memory for 1600 x 1200 images\. That may not fit in this browser/);
   assert.equal(await warns(p.page), true);
   assertClean(p);
 });

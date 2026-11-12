@@ -16,11 +16,13 @@ particle results as native Python on PyOPIA's sample holograms. The web page is 
 ## What it does
 
 - Loads the analysis engine once; the browser caches it.
-- Sets PyOPIA's holography parameters from a form or a `config.toml`.
-- Processes PGM, PNG and TIFF files, or zips of them, with progress and resume.
-- Saves a zip with the particle table, size distribution, PyOPIA NetCDF statistics, focused images, settings and software versions.
+- Sets PyOPIA's holography or SilCam parameters from a form.
+- Processes PGM, PNG and TIFF holograms, or SilCam images (`.silc`, `.bsilc`, `.bmp`), or zips of them, with progress and resume.
+- Optionally classifies SilCam particles with a PyOPIA classifier model, without TensorFlow.
+- Saves a zip with the particle table, size distribution, PyOPIA NetCDF statistics, particle images, settings and software versions.
+- Shows the size distribution on log-log axes and makes montages of the particles.
 - Takes instrument profiles (pixel size, wavelength, file naming) and a separate brand profile (title, logo, colours). Profiles hold data and run no code.
-- Built around PyOPIA pipeline choice: holography first, then SilCam and UVP.
+- Built around PyOPIA pipeline choice: holography and SilCam so far, UVP next.
 
 PyOPIA's sample holograms are not bundled. Download `holo_test_data_01.zip` from the
 [PyOPIA sample-data release](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0) and open it in the page.

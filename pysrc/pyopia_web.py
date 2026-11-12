@@ -22,10 +22,19 @@ MAX_ZIP_ENTRIES = 65534                  # a zip with more entries needs the zip
 MAX_MEMBER_BYTES = 256 * 1024 ** 2       # one image inside a zip
 MAX_TOTAL_BYTES = 32 * 1024 ** 3         # all the images in all the zips chosen
 IMAGE_SUFFIXES = ('.pgm', '.tif', '.tiff', '.png')
+SILCAM_SUFFIXES = ('.silc', '.bsilc', '.bmp')      # NumPy arrays of 8-bit colour or Bayer pixels, and colour bitmaps
+MAX_PIXELS = 16_000_000                            # one image: a colour image of this size takes 400 MB as PyOPIA reads it
 TABLE_KEYS = ('index', 'name', 'status', 'reason', 'particles', 'seconds')      # what the page keeps of each file's row
 PROPS = ['major_axis_length', 'minor_axis_length', 'equivalent_diameter', 'feret_diameter_max', 'equivalent_diameter_area']
 PART_COLUMNS = ['file', 'timestamp', 'depth_mm', 'focus_plane', 'equivalent_diameter_um', 'major_axis_um', 'minor_axis_um',
                 'feret_max_um', 'area_equivalent_diameter_um', 'x_px', 'y_px']
+
+
+def part_columns(kind, labels=()):
+    """The columns of the particle table: holograms give a depth and a focus plane, SilCam images do not, and a classifier adds its class and
+    the probability of each class."""
+    cols = [c for c in PART_COLUMNS if kind == 'holo' or c not in ('depth_mm', 'focus_plane')]
+    return cols + (['predicted_class'] + [f'probability_{label}' for label in labels] if labels else [])
 
 
 def versions():
@@ -62,6 +71,9 @@ def environment():
     return {'python': sys.version.split()[0], 'platform': sys.platform, 'pyodide': pyodide, 'packages': dict(sorted(packages.items()))}
 
 
+# the particle image files PyOPIA names by recording time, as they are kept in the results zip
+ROI_ENTRY = re.compile(r'rois/D\d{8}T\d{6}\.\d{6}\.h5')
+
 # the descriptive attributes written into the results file, with the longest text allowed for each
 METADATA_LIMITS = {'title': 200, 'project_name': 100, 'instrument': 100, 'station': 100, 'creator_name': 100, 'creator_email': 100,
                    'creator_url': 200, 'institution': 100, 'license': 200}
@@ -79,8 +91,20 @@ def project_metadata(s):
     return out
 
 
-def pipeline_settings(s, workdir):
+def kind_of(s):
+    """The kind of images a run is for, from the page's settings: 'holo', or 'silcam'. Settings from before there was a choice are holograms."""
+    kind = (s.get('instrument') or {}).get('kind') if isinstance(s, dict) else None
+    return kind if kind in ('holo', 'silcam') else 'holo'
+
+
+def suffixes_for(kind):
+    return SILCAM_SUFFIXES if kind == 'silcam' else IMAGE_SUFFIXES
+
+
+def pipeline_settings(s, workdir, classifier=False):
     """PyOPIA pipeline settings (the dict PyOPIA reads from a TOML file) for the page's settings `s`."""
+    if kind_of(s) == 'silcam':
+        return silcam_settings(s, workdir, classifier)
     o, d, r, f, g, b = s['optics'], s['depth'], s['recon'], s['focus'], s['segment'], s['background']
     # "all": one static background made from every selected file before the run, so no file is spent building it
     mode, window = ('pass', 1) if b['mode'] == 'all' else (b['mode'], b['window'])
@@ -99,13 +123,34 @@ def pipeline_settings(s, workdir):
                       'merge_adjacent_particles': int(f['merge_radius'])},
             'segmentation': {'pipeline_class': 'pyopia.process.Segment', 'threshold': float(g['threshold']), 'minimum_area': int(g['min_area']),
                              'segment_source': 'im_focussed', 'segmentation_method': 'fast'},
-            'statextract': {'pipeline_class': 'pyopia.process.CalculateStats', 'export_outputpath': None, 'propnames': PROPS,
+            'statextract': {'pipeline_class': 'pyopia.process.CalculateStats', 'export_outputpath': 'rois', 'propnames': PROPS,
                             'roi_source': 'im_focussed'},
             'mergeholostats': {'pipeline_class': 'pyopia.instrument.holo.MergeStats'},
             'output': {'pipeline_class': 'pyopia.io.StatsToDisc', 'output_datafile': workdir + '/out/stats',
                        'project_metadata_file': workdir + '/metadata.json'},
         },
     }
+
+
+def silcam_settings(s, workdir, classifier):
+    """The same, for SilCam images, as PyOPIA's own example configuration for them (pyopia.instrument.silcam.generate_config)."""
+    o, g, b = s['optics'], s['segment'], s['background']
+    mode, window = ('pass', 1) if b['mode'] == 'all' else (b['mode'], b['window'])
+    steps = {}
+    if classifier:
+        steps['classifier'] = {'pipeline_class': 'pyopia_web_classify.Classifier', 'model_path': workdir + '/model.keras'}
+    steps.update({
+        'load': {'pipeline_class': 'pyopia_web.SilcamLoad'},
+        'correctbackground': {'pipeline_class': 'pyopia.background.CorrectBackgroundAccurate', 'average_window': int(window), 'bgshift_function': mode,
+                              'image_source': 'imraw', 'divide_bg': bool(b['divide'])},
+        'imageprep': {'pipeline_class': 'pyopia.instrument.silcam.ImagePrep', 'image_level': 'im_corrected'},
+        'segmentation': {'pipeline_class': 'pyopia.process.Segment', 'threshold': float(g['threshold']), 'minimum_area': int(g['min_area']),
+                         'segment_source': 'im_minimum', 'segmentation_method': 'fast'},
+        'statextract': {'pipeline_class': 'pyopia.process.CalculateStats', 'export_outputpath': 'rois', 'propnames': PROPS, 'roi_source': 'imref'},
+        'output': {'pipeline_class': 'pyopia.io.StatsToDisc', 'output_datafile': workdir + '/out/stats', 'project_metadata_file': workdir + '/metadata.json'},
+    })
+    return {'general': {'raw_files': workdir + '/in/*', 'pixel_size': float(o['pixel_um']), 'path_length': float(o['path_length_mm']), 'threads': 1},
+            'steps': steps}
 
 
 def zip_entry_count(fileobj):
@@ -120,7 +165,7 @@ def zip_entry_count(fileobj):
     return int.from_bytes(tail[i + 10:i + 12], 'little')
 
 
-def scan_zip(fileobj, total_bytes=0):
+def scan_zip(fileobj, total_bytes=0, suffixes=IMAGE_SUFFIXES):
     """Open a zip and list its image members as (path in the zip, file name, size), refusing archives over the limits.
     Returns (ZipFile, members, total_bytes), where the total counts this zip's images on top of `total_bytes`."""
     count = zip_entry_count(fileobj)
@@ -131,7 +176,7 @@ def scan_zip(fileobj, total_bytes=0):
     members = []
     for info in z.infolist():
         base = info.filename.rsplit('/', 1)[-1]
-        if info.is_dir() or info.filename.startswith('__MACOSX') or base.startswith('._') or not base.lower().endswith(IMAGE_SUFFIXES):
+        if info.is_dir() or info.filename.startswith('__MACOSX') or base.startswith('._') or not base.lower().endswith(suffixes):
             continue
         if info.flag_bits & 0x1:
             raise ValueError(f"{info.filename}: the zip is encrypted.")
@@ -197,9 +242,23 @@ def file_time(path):
         return None
 
 
-def problem_with(data, name):
-    """Why a file cannot be analysed, or None: it must be an 8-bit grey image with a recording time. The file is looked at under the
-    name it will have in the pipeline, because PyOPIA reads part of an embedded time from the file name."""
+def problem_with(data, name, kind='holo'):
+    """Why a file cannot be analysed, or None: a hologram must be an 8-bit grey image with a recording time. The file is looked at under the
+    name it will have in the pipeline, because PyOPIA reads part of an embedded time from the file name. A SilCam image must pass check_silcam
+    and have its time in its name."""
+    if kind == 'silcam':
+        try:
+            check_silcam(data, name)
+        except ValueError as e:
+            return str(e)
+        stem = os.path.splitext(os.path.basename(name))[0]
+        try:
+            if NAME_TIME.match(stem):
+                pd.to_datetime(stem[1:])                    # the digits must be a real date and time, as the load step will find
+                return None
+        except ValueError:
+            pass
+        return "no recording time found."
     import shutil
     import tempfile
     folder = tempfile.mkdtemp()
@@ -220,11 +279,14 @@ def check_grey8(data):
     would load with values up to 257 and a colour image as three channels."""
     from PIL import Image
     try:
-        mode = Image.open(io.BytesIO(data)).mode          # reads the header only
+        image = Image.open(io.BytesIO(data))              # reads the header only
+        mode, (width, height) = image.mode, image.size
     except Exception:
         raise ValueError("not an image file that can be read.") from None
     if mode != 'L':
         raise ValueError(f"only 8-bit grey images are supported (this one is image mode {mode}).")
+    if width * height > MAX_PIXELS:                       # a small file can declare a huge image, which would be decoded in full
+        raise ValueError(f"the image is {width} x {height} pixels, more than the {MAX_PIXELS // 10 ** 6} million this page reads.")
 
 
 def read_image(data, name):
@@ -241,10 +303,79 @@ def read_image(data, name):
         os.remove(fh.name)
 
 
+def check_silcam(data, name):
+    """Raise ValueError unless the file is a SilCam image of a kind and size this page reads. A .silc or .bsilc file is a NumPy array: its header
+    is read here, without reading the array, and the array must be 8-bit, of a sane size and exactly as long as the header says, so that a
+    file claiming a huge array cannot make the page allocate it. Nothing in a NumPy file is run, because the loader refuses object arrays."""
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in SILCAM_SUFFIXES:
+        raise ValueError(f"not a SilCam image ({', '.join(SILCAM_SUFFIXES)}).")
+    if ext == '.bmp':
+        from PIL import Image
+        try:
+            image = Image.open(io.BytesIO(data))
+            mode, (width, height) = image.mode, image.size
+        except Exception:
+            raise ValueError("not an image file that can be read.") from None
+        if mode != 'RGB':
+            raise ValueError(f"only 8-bit colour bitmaps are supported (this one is image mode {mode}).")
+        channels = 3
+    else:
+        from numpy.lib import format as npy
+        stream = io.BytesIO(data)
+        try:
+            version = npy.read_magic(stream)
+            if version not in ((1, 0), (2, 0)):
+                raise ValueError
+            shape, _, dtype = (npy.read_array_header_1_0 if version == (1, 0) else npy.read_array_header_2_0)(stream)
+        except Exception:
+            raise ValueError("not a SilCam image (its NumPy header cannot be read).") from None
+        if dtype != np.dtype('uint8'):
+            raise ValueError("only 8-bit SilCam images are supported.")
+        want = 3 if ext == '.silc' else 1
+        if not (len(shape) == 3 and shape[2] == want) and not (want == 1 and len(shape) == 2):
+            raise ValueError("a .silc image must be height x width x 3 and a .bsilc image height x width.")
+        height, width, channels = shape[0], shape[1], 3 if ext == '.silc' else 1
+        if len(data) - stream.tell() != height * width * channels:
+            raise ValueError("the image data is not the length its header gives.")
+    if not (16 <= height and 16 <= width and height * width <= MAX_PIXELS):
+        raise ValueError(f"the image is {width} x {height} pixels, which is outside what this page reads "
+                         f"(at least 16 x 16, at most {MAX_PIXELS // 10 ** 6} million pixels).")
+
+
+def read_silcam(data, name):
+    """A SilCam image as PyOPIA's own loader reads it (colour, 0 to 1, float64), after the checks of check_silcam."""
+    import tempfile
+    from pyopia.instrument import silcam
+    check_silcam(data, name)
+    with tempfile.NamedTemporaryFile(suffix=os.path.splitext(name)[1].lower(), delete=False) as fh:
+        fh.write(data)
+    try:
+        return silcam.SilCamLoad().load_image(fh.name)
+    finally:
+        os.remove(fh.name)
+
+
+class SilcamLoad:
+    """PyOPIA's SilCam load step with the same rule for recording times as Load: the file name must give it, in the D<yyyymmddThhmmss>[.fraction]
+    form, and a file without one is refused."""
+    def __call__(self, data):
+        from pyopia.instrument import silcam
+        path = data['filename']
+        stem = os.path.splitext(os.path.basename(path))[0]
+        if not NAME_TIME.match(stem):
+            raise ValueError("no recording time found.")
+        data['timestamp'] = pd.to_datetime(stem[1:])
+        data['imraw'] = silcam.SilCamLoad().load_image(path)
+        return data
+
+
 class Analysis:
-    def __init__(self, settings, workdir, context=None):
+    def __init__(self, settings, workdir, context=None, model=None):
         import pyopia.pipeline
         self.s = settings
+        self.kind = kind_of(settings)
+        self.labels, self.model_hash = [], None
         # this session of the run, for processing.json: when it started, what page and browser ran it, and the libraries it used
         context = context if isinstance(context, dict) else {}
         self.session = {'started_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
@@ -252,11 +383,23 @@ class Analysis:
                         'browser': str(context.get('browser') or '')[:300] or None, 'environment': environment()}
         self.earlier_sessions = []      # the sessions of a run that was interrupted and taken up again
         self.work = workdir
-        for sub in ('in', 'out'):
+        for sub in ('in', 'out', 'rois'):
             os.makedirs(os.path.join(workdir, sub), exist_ok=True)
+        # PyOPIA writes the particle images to the relative folder 'rois' and records that name in the results file, so the saved
+        # folder works with PyOPIA's own tools when unpacked next to the results file. A run works in its own folder.
+        os.chdir(workdir)
         with open(os.path.join(workdir, 'metadata.json'), 'w') as fh:
             json.dump(project_metadata(settings), fh)
-        self.pipe = pyopia.pipeline.Pipeline(pipeline_settings(settings, workdir))
+        if model:                       # a classifier model chosen by the user: checked here, and written for PyOPIA's classifier step to load
+            if self.kind != 'silcam':
+                raise ValueError("a classifier model is used only with SilCam images.")
+            from pyopia_web_classify import Classifier
+            checked = Classifier(model_bytes=bytes(model))
+            self.labels, self.model_hash = list(checked.class_labels), checked.model_hash
+            with open(os.path.join(workdir, 'model.keras'), 'wb') as fh:
+                fh.write(bytes(model))
+        self.columns = part_columns(self.kind, self.labels)
+        self.pipe = pyopia.pipeline.Pipeline(pipeline_settings(settings, workdir, bool(self.labels)))
         self.bg_all = settings['background']['mode'] == 'all'
         # the files that only build the background and give no results: none when it is made from all the files
         self.n_bg = 0 if self.bg_all else int(settings['background']['window'])
@@ -274,9 +417,9 @@ class Analysis:
     def bg_add(self, data, name):
         """One image towards the background: summed for a background from all the files, else stacked (resuming a moving average).
         A file that cannot be analysed is left out, as it is later, and False is returned, else True."""
-        if problem_with(data, name):
+        if problem_with(data, name, self.kind):
             return False
-        im = read_image(data, name)
+        im = read_silcam(data, name) if self.kind == 'silcam' else read_image(data, name)
         self.shape = im.shape
         if self.bg_all:
             self._bgsum = im if self._bgsum is None else self._bgsum + im
@@ -305,6 +448,10 @@ class Analysis:
                     self.earlier_sessions = earlier if isinstance(earlier, list) else []
                 except ValueError:
                     self.earlier_sessions = []
+            for n in sorted(names):
+                if ROI_ENTRY.fullmatch(n):                      # the particle images of the files done so far
+                    with open(os.path.join(self.work, n), 'wb') as fh:
+                        fh.write(z.read(n))
             if 'stats-STATS.nc' in names:
                 with open(os.path.join(self.work, 'out', 'stats-STATS.nc'), 'wb') as fh:
                     fh.write(z.read('stats-STATS.nc'))
@@ -328,7 +475,7 @@ class Analysis:
     # ---- running ------------------------------------------------------------------------------------------------------
     def part_all(self):
         if not self.parts:
-            return pd.DataFrame(columns=PART_COLUMNS + ['_d_px'])
+            return pd.DataFrame(columns=self.columns + ['_d_px'])
         return pd.concat(self.parts, ignore_index=True)
 
     def _part(self, st, source):
@@ -336,20 +483,27 @@ class Analysis:
         pix = self.s['optics']['pixel_um']
         st = st[st['equivalent_diameter'].notna()]
         nan = pd.Series(np.nan, index=st.index)
-        return pd.DataFrame({
+        columns = {
             'file': source, 'timestamp': st['timestamp'] if 'timestamp' in st else pd.Series(pd.NaT, index=st.index),
             'depth_mm': st['z'] if 'z' in st else nan, 'focus_plane': st['ifocus'] if 'ifocus' in st else nan,
             'equivalent_diameter_um': st['equivalent_diameter'] * pix, 'major_axis_um': st['major_axis_length'] * pix,
             'minor_axis_um': st['minor_axis_length'] * pix, 'feret_max_um': st['feret_diameter_max'] * pix,
             'area_equivalent_diameter_um': st['equivalent_diameter_area'] * pix,
             'x_px': (st['minc'] + st['maxc']) / 2 if 'minc' in st else nan, 'y_px': (st['minr'] + st['maxr']) / 2 if 'minr' in st else nan,
-            '_d_px': st['equivalent_diameter'].values}).reset_index(drop=True)
+            '_d_px': st['equivalent_diameter'].values}
+        if self.labels:             # what the classifier made of each particle: the likeliest class and the probability of each
+            probs = pd.DataFrame({label: st.get(f'probability_{label}', nan) for label in self.labels}).astype(float)
+            columns['predicted_class'] = probs.idxmax(axis=1).where(probs.notna().any(axis=1), '').values
+            for label in self.labels:
+                columns[f'probability_{label}'] = probs[label].values
+        table = pd.DataFrame(columns).reset_index(drop=True)
+        return table[self.columns + ['_d_px']] if self.kind == 'silcam' else table
 
     def run_file(self, name, data, source=None):
         """Run one image. `name` is the name to give the file in the work folder, `data` its bytes and `source` the file's own name,
         which the results use. A file that cannot be analysed is skipped. Returns a small dict for the page."""
         source = source or name
-        reason = problem_with(data, name)
+        reason = problem_with(data, name, self.kind)
         return self.skip(source, reason) if reason else self._analyse(name, data, source)
 
     def skip(self, source, reason):
@@ -394,26 +548,37 @@ class Analysis:
             gc.collect()
         return row
 
-    def image(self, i):
-        return self.images.get(i)
+    def image(self, i, enhance=False):
+        """The focused image of file i as PNG bytes, with its contrast stretched the way a montage's is when `enhance` is set."""
+        png = self.images.get(i)
+        if png is None or not enhance:
+            return png
+        import pyopia.statistics as ps
+        from PIL import Image
+        im = np.asarray(Image.open(io.BytesIO(png)), dtype=np.float64) / 255
+        if im.size and np.ptp(im) > 0:
+            im = ps.explode_contrast(im)
+        out = io.BytesIO()
+        Image.fromarray((np.clip(im, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out, 'PNG')
+        return out.getvalue()
 
     def finish(self):
         """Summary numbers and the output files: returns (summary dict, {filename: bytes}). Safe to call part-way."""
         import pyopia.statistics as ps
         s = self.s
         pix = s['optics']['pixel_um']
-        path_length = s['depth']['max_z'] - s['depth']['min_z']
+        path_length = s['optics']['path_length_mm'] if self.kind == 'silcam' else s['depth']['max_z'] - s['depth']['min_z']
         processed = [r for r in self.rows if r['status'] == 'processed']
         files = {}
 
         full = self.part_all()
-        part = full[PART_COLUMNS]
+        part = full[self.columns]
         files['particles.csv'] = part.assign(file=part['file'].map(csv_safe)).round(4).to_csv(index=False).encode()
 
         # size distribution on PyOPIA's size classes
         dias, limits = ps.get_size_bins()
         n_images = max(1, len(processed))
-        rows, cols = self.shape or (0, 0)
+        rows, cols = (self.shape or (0, 0))[:2]
         volume_l = ps.get_sample_volume(pix, path_length, imx=rows, imy=cols) * n_images
         if len(full):
             st = pd.DataFrame({'equivalent_diameter': full['_d_px'].astype(float)})
@@ -441,6 +606,8 @@ class Analysis:
             'files_table': [{**{k: r[k] for k in TABLE_KEYS}, 'image': bool(r.get('image'))} for r in self.rows],
             'versions': versions(),
         }
+        if self.labels:
+            summary['class_counts'] = {label: int((part['predicted_class'] == label).sum()) for label in self.labels}
         nc = os.path.join(self.work, 'out', 'stats-STATS.nc')
         if os.path.exists(nc):
             files['stats-STATS.nc'] = open(nc, 'rb').read()
@@ -448,11 +615,17 @@ class Analysis:
                                'particles': r['particles'], 'seconds': r['seconds']} for r in self.rows],
                              columns=['index', 'file', 'status', 'reason', 'particles', 'seconds'])
         files['files.csv'] = table.to_csv(index=False).encode()           # every file in order, so each can be traced to its result
+        roi_dir = os.path.join(self.work, 'rois')
+        for name in sorted(os.listdir(roi_dir)) if os.path.isdir(roi_dir) else []:
+            if ROI_ENTRY.fullmatch('rois/' + name):
+                with open(os.path.join(roi_dir, name), 'rb') as fh:
+                    files['rois/' + name] = fh.read()
         files['settings.json'] = json.dumps(self.s, indent=1).encode()
         # how the numbers were made: the pipeline as PyOPIA was given it, and each session's software (more than one when a run was resumed)
         files['processing.json'] = json.dumps({
             'format': 1,
-            'pyopia_pipeline': pipeline_settings(self.s, '<work>'),
+            'pyopia_pipeline': pipeline_settings(self.s, '<work>', bool(self.labels)),
+            'classifier': {'sha256': self.model_hash, 'classes': self.labels} if self.labels else None,
             'background': summary['background'],
             'sessions': self.earlier_sessions + [self.session],
         }, indent=1).encode()
@@ -460,6 +633,46 @@ class Analysis:
         for i, png in self.images.items():
             files[image_key(self.rows[i])] = png
         return summary, files
+
+    def montage(self, size=1024, count=500, enhance=True, layout='square', rel_scale=1.0):
+        """A montage of the particles found so far, as PNG bytes and a dict about it, or None when there are none.
+        'square' is PyOPIA's montage of about `count` particles spread over a square canvas. 'circular' is its scaled montage, which tries every
+        particle, largest first, inside a circle whose area is `rel_scale` of the canvas (set it in proportion to the amount of data to compare
+        montages fairly). Placement is random but seeded, so the same results give the same montage."""
+        import pyopia.io
+        import pyopia.statistics as ps
+        from PIL import Image, ImageDraw
+        size, count = int(min(max(size, 256), 2048)), int(min(max(count, 1), 10000))
+        rel_scale = float(min(max(rel_scale, 0.05), 1.0))
+        nc = os.path.join(self.work, 'out', 'stats-STATS.nc')
+        if not os.path.exists(nc):
+            return None
+        stats = pyopia.io.load_stats_as_dataframe(nc)
+        stats = stats[(stats['export_name'] != 'not_exported') & stats['major_axis_length'].notna()]
+        pix, roi_dir = float(self.s['optics']['pixel_um']), os.path.join(self.work, 'rois')
+        if not len(stats) or not any(n.endswith('.h5') for n in os.listdir(roi_dir)):       # a save from before the particle images were kept has none
+            return None
+        colour = ps.roi_from_export_name(stats['export_name'].iloc[0], roi_dir).ndim == 3
+        square = layout != 'circular' and colour            # PyOPIA's square montage needs colour channels, which its focused images carry
+        np.random.seed(1)
+        if square:
+            image = ps.make_montage(stats, pix, roi_dir, auto_scaler=count, msize=size, eyecandy=bool(enhance))
+        else:
+            image = ps.make_montage_scaled(stats, pix, roi_dir, msize=size, rel_scale=rel_scale, eyecandy=bool(enhance))
+        picture = Image.fromarray((np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8))
+        # a scale bar: the longest of the round lengths that takes up less than a third of the width
+        length_um = max([v for v in (10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000) if v / pix <= size / 3] or [10])
+        bar = int(round(length_um / pix))
+        draw = ImageDraw.Draw(picture)
+        black = 0 if picture.mode == 'L' else (0, 0, 0)
+        y = size - 14
+        draw.rectangle([12, y, 12 + bar, y + 3], fill=black)
+        draw.text((12, y - 14), f"{length_um // 1000} mm" if length_um >= 1000 else f"{length_um} um", fill=black)
+        buf = io.BytesIO()
+        picture.save(buf, 'PNG')
+        tried = int(min(count, len(stats))) if square else int(len(stats))          # a circular montage tries every particle
+        return buf.getvalue(), {'size': size, 'attempted': tried, 'available': int(len(stats)), 'rel_scale': rel_scale,
+                                'scale_um': length_um, 'scale_px': bar, 'layout': 'square' if square else 'circular'}
 
     @staticmethod
     def zip_bytes(files):
