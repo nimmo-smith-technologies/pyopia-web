@@ -66,8 +66,3 @@ site serves unmodified.
 | toml | 0.10.2 | MIT |
 | h5netcdf | 1.8.2 | BSD-3-Clause (see the licence file in the wheel) |
 | tifffile | 2026.10.15 | BSD-3-Clause |
-
-## Files copied from PyOPIA into this repository
-
-`spike/config-holo.toml` is PyOPIA's `notebooks/config-holo.toml` (commit `fa80d99`), copied unchanged and covered by the PyOPIA
-notice above.

@@ -160,11 +160,6 @@ carry the build version in their addresses, so a new build is not hidden by a br
 the engine's versions in its footer. GitHub Pages cannot send headers, so the page sets its Content-Security-Policy in a `<meta>`
 tag; a server that can send headers should send the same policy as a header.
 
-## Reproducing the spike
-
-`spike/native_ref.py STEPZ N OUTDIR DATADIR` runs natively, `spike/pyodide_run.mjs` runs the same code in Pyodide under Node,
-and `spike/compare_stats.py A.nc B.nc` compares the statistics files. Raw results are in `spike/results/`.
-
 ## Help
 
 Open an issue with the version block from the page, your settings file, browser and device.

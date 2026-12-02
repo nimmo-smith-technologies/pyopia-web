@@ -10,8 +10,7 @@ Live site (planned): https://nimmosmith.co.uk/pyopia-web/
 
 ## Status
 
-Early prototype. A feasibility spike (`spike/`) shows that unmodified PyOPIA 2.19.0 runs in Pyodide 314.0.7 and gives the same
-particle results as native Python on PyOPIA's sample holograms. The web page is next.
+Early prototype. The page runs PyOPIA in Pyodide 314.0.7, and its browser tests compare the particle results with native Python on PyOPIA's sample holograms.
 
 ## What it does
 

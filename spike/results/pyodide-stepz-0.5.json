@@ -1,7 +1,0 @@
-{
- "error": "Traceback (most recent call last):\n  File \"<exec>\", line 9, in <module>\n  File \"/site/holo_run.py\", line 38, in run\n    pipe.run(f)\n    ~~~~~~~~^^^\n  File \"/site/pyopia/pipeline.py\", line 126, in run\n    self.run_step(stepname)\n    ~~~~~~~~~~~~~^^^^^^^^^^\n  File \"/site/pyopia/pipeline.py\", line 211, in run_step\n    self.data = callobj(self.data)\n                ~~~~~~~^^^^^^^^^^^\n  File \"/site/pyopia/instrument/holo.py\", line 173, in __call__\n    kern = create_kernel(imc, pixel_size, **data['holo_recon_params'])\n  File \"/site/pyopia/instrument/holo.py\", line 267, in create_kernel\n    kern = -1j * np.zeros((im.shape[0], im.shape[1], len(z)))\n           ~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nValueError: array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\n",
- "load_seconds": 11.654,
- "wasm_heap_mb": 1784,
- "pyodide": "314.0.7",
- "node_max_rss_mb": 3008
-}
