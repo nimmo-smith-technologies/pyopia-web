@@ -39,7 +39,7 @@
    contrast enhancement are set beside the button. Enhancement is on by default, because focused holographic particles are pale. A scale bar
    shows the camera's own pixel size. Placement is random but fixed, so the same results give the same montage. Save montage (PNG) saves it.
    After a reload, Show on the saved run offers the same montage and focused images once PyOPIA is loaded. The saved zip also works with
-   PyOPIA's own command: unpack it and run `pyopia make-montage stats-STATS.nc` in that folder (checked with PyOPIA 2.19.0).
+   PyOPIA's own command: unpack it and run `pyopia make-montage stats-STATS.nc` in that folder (checked with pyopia-nst 2.20.0.2).
 
 
 ## SilCam images
@@ -56,10 +56,10 @@ and a run gave the same particles as PyOPIA's own pipeline at the same library v
 - **Background.** The default is PyOPIA's moving average of 5 files, with the image divided by it. The first 5 files build it and give no results.
   The same settings as for holograms are offered: other window sizes, a static background from the first files, or from all of them.
   The result depends strongly on the background: with the example images, a background of 1 file gave 894 particles in the 9 images analysed and a background of 5 files gave 101 in 5.
-- **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels), and the background keeps several. Measured in Chromium
+- **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels), and the background keeps several. Measured in Chromium with PyOPIA 2.19.0, and not repeated with 2.20.0.2,
   with ten example images, the engine's heap peaked at 1,575, 1,793, 2,158 and 2,644 MB with a moving average of 1, 2, 3 and 5 files, and at
   1,306 MB with a background from all the files. The page estimates 456 MB + 122 MB x (8 + 2 x window), assuming images of the example size,
-  and warns as it does for holograms. I have not measured SilCam runs on a phone or tablet.
+  and warns as it does for holograms. SilCam runs have not been measured on a phone or tablet.
 - **Classification.** Optionally choose a PyOPIA classifier model (a `.keras` file) under Settings. The page does not use Keras. It reads the
   file's configuration and weights as data, refuses a model with any layer or setting it does not compute, and runs the network with NumPy.
   It reproduced PyOPIA's own classifier (TensorFlow 2.21.0, Keras 3.15.1) to within 2e-6 in probability, and gave the same class for every one of 162 test
@@ -131,28 +131,32 @@ A profile that cannot be read or does not pass the checks is reported on the pag
 
 ## Memory and speed
 
-Measured with unmodified PyOPIA 2.19.0 in Pyodide 314.0.7 (Python 3.14.2, numpy 2.4.6, scipy 1.18.0, scikit-image 0.26.0,
-pandas 3.0.2, xarray 2026.2.0) on 1600 x 1200 holograms:
+Measured in headless Chromium 153 on Linux with pyopia-nst 2.20.0.2 in Pyodide 314.0.7 (Python 3.14.2, numpy 2.4.6, scipy 1.18.0,
+scikit-image 0.26.0, pandas 3.0.2, xarray 2026.2.0), on a synthetic 1600 x 1200 hologram in double precision, which is what the engine
+does by default. The last column is the same reconstruction and focus run natively with the same wheel (Python 3.14.10, numpy 2.4.6).
+Each figure is one run.
 
-| depth planes | memory | result |
-|---|---|---|
-| 11 | 0.9 GB | ran |
-| 21 | 1.5 GB | ran |
-| 41 | 2.7 GB | ran |
-| 51 | 3.3 GB | ran |
-| 101 | | failed: array too big |
+| depth planes | engine memory | time in the page | time natively | result |
+|---|---|---|---|---|
+| 11 | 0.6 GB | 1.5 s | 0.6 s | ran |
+| 21 | 0.7 GB | 1.9 s | 0.9 s | ran |
+| 41 | 1.0 GB | 3.6 s | 1.8 s | ran |
+| 51 | 1.1 GB | 4.4 s | 2.2 s | ran |
+| 101 | 1.9 GB | 8.8 s | 4.5 s | ran |
 
-That is about 58 MB per plane plus 340 MB at this image size, so PyOPIA's 101-plane example settings need a larger `stepZ` here
-or pyopia-gui. Pyodide took about twice the native time. A faster PyOPIA reconstruction is planned upstream and should lower
-both figures.
+That is about 15 MB per plane plus 440 MB at this image size, so PyOPIA's 101-plane example settings run here when the device has
+about 2 GB to spare. The page took between 1.9 and 2.5 times the native time. The particle counts matched native Python at every size. The page's memory
+estimate still uses constants measured with PyOPIA 2.19.0, which needed about four times the memory per plane, so it overestimates until they are re-measured.
 
-Measured on an iPhone 18 Pro (iOS 27.0.1, Safari 27) with the same engine: the memory test with 11 planes of 1600 x 1200 completed (engine
+The next paragraph was measured with PyOPIA 2.19.0 and has not been repeated with 2.20.0.2.
+
+Measured on an iPhone 18 Pro (iOS 27.0.1, Safari 27) with PyOPIA 2.19.0: the memory test with 11 planes of 1600 x 1200 completed (engine
 memory 971 MB, the same sums and particle count as Chromium) and with 21 planes the page did not finish. A real run with a 4 mm step (14 planes, moving-average background) completed and matched native Python; a 3 mm step (18 planes) crashed the tab. On an iPad Air (4th generation, iOS 26.7.2, Safari 26) 11 and 21 planes completed
 (971 and 1585 MB, with the same sums, particle counts and engine memory as Chromium) and 41 planes did not finish. The same iPad completed a real run with a 3 mm step (18 planes, moving-average background) that matched native Python byte for byte in the tables and focused images. Memory varies, so the
 page remembers, in each browser, the most memory a test or run has completed with and the smallest at which one ran out, and warns
 when the settings would need more. Clear results forgets them. Before a browser has run out, it warns above about 1,250 MB.
 
-Results matched native Python exactly on the sample data at three depth steps (particle counts 1118, 1199, 1099).
+The browser tests compare the page's results with native Python running the same wheel and library versions. On PyOPIA's sample holograms (12 files, 7 analysed, 23 particles) and on the SilCam example images, the particle table, the size distribution and the focused images are identical.
 
 ## Build and self-host
 
