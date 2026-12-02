@@ -206,7 +206,9 @@ def run(n):
     t = time.perf_counter()
     data = holo.Reconstruct(stack_clean=0.02, forward_filter_option=2, inverse_output_option=0)(data)
     t_rec = time.perf_counter() - t
-    planes = data['im_stack'].shape[2]         # PyOPIA's stack is rows x columns x planes
+    planes = data['im_stack'].shape[0]         # PyOPIA's stack is planes x rows x columns
+    if planes != n:
+        raise ValueError(f"expected {n} depth planes, the stack has {data['im_stack'].shape}")
     stack_sum = float(np.sum(data['im_stack'], dtype=np.float64))
     imc_sum = float(imc.sum())
     stack_mb = data['im_stack'].nbytes / 1e6

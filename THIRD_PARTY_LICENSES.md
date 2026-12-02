@@ -3,9 +3,10 @@
 The site runs these components in the browser. Each is served with its own licence files; this page lists what a build includes.
 Regenerate the package table for a build with `tools/third_party_licenses.py`.
 
-## PyOPIA
+## PyOPIA (pyopia-nst 2.20.0.2)
 
-https://github.com/SINTEF/pyopia, BSD-3-Clause (its `LICENSE` and `pyproject.toml` agree). Copied into the site unmodified.
+https://github.com/nimmo-smith-technologies/pyopia-nst, BSD-3-Clause, a release of https://github.com/SINTEF/pyopia (its wheel's licence
+file and metadata agree). The wheel is copied into the site unmodified, apart from leaving out its tests.
 
 ```
 Copyright 2018 SINTEF OCEAN

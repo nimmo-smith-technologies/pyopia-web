@@ -6,8 +6,13 @@
   },
   "packages": ["numpy", "scipy", "pandas", "scikit-image", "h5py", "xarray", "pydantic", "tqdm", "pillow", "imageio"],
   "leave_out": ["matplotlib", "contourpy", "cycler", "fonttools", "kiwisolver", "pyparsing"],
+  "engine": {
+    "distribution": "pyopia-nst",
+    "version": "2.20.0.2",
+    "url": "https://github.com/nimmo-smith-technologies/pyopia-nst/releases/download/2.20.0.2/pyopia_nst-2.20.0.2-py3-none-any.whl",
+    "sha256": "4b8694738d34a3ac72769d501e5753cdaf9caa39bcd50fc6c2b4f596c6a1381f"
+  },
   "wheels": {
-    "pyopia": {"version": "2.19.0", "sha256": "ae3fbbaeaf66bdc226071f91893c8fdd62ffc0cade70edd0e21f297da0a396c0"},
     "toml": {"version": "0.10.2", "sha256": "806143ae5bfb6a3c6e736a764057db0e6a0e05e338b5630894a5f779cabb4f9b"},
     "h5netcdf": {"version": "1.8.2", "sha256": "a0306ee81addee2abe2d2e18433fd5e9f33952272f4db960679d2e41db4ac079"},
     "tifffile": {"version": "2026.10.15", "sha256": "3dcf6c56731a45c1f85c81e90dad922b0a380a2d639e77f71207e010f8ef0f7b"}

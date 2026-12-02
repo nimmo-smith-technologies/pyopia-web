@@ -158,8 +158,9 @@ export function assertProcessingRecord(zip, sessions) {
     assert.equal(s.environment.pyodide, "314.0.7");
     assert.equal(s.environment.python, "3.14.2");
     assert.equal(s.environment.platform, "emscripten");
-    for (const name of ["pyopia", "numpy", "scipy", "pandas", "scikit-image", "xarray"]) assert.match(s.environment.packages[name], /^\d/, `${name} version`);
-    assert.equal(s.environment.packages.pyopia, "2.19.0");
+    for (const name of ["pyopia-nst", "numpy", "scipy", "pandas", "scikit-image", "xarray"]) assert.match(s.environment.packages[name], /^\d/, `${name} version`);
+    assert.equal(s.environment.packages["pyopia-nst"], "2.20.0.2");
+    assert.equal(s.environment.packages.pyopia, undefined, "only one distribution provides the pyopia package");
     assert.match(s.browser, /Chrome/);
   }
   assert.equal(rec.pyopia_pipeline.steps.initial.pipeline_class, "pyopia.instrument.holo.Initial");

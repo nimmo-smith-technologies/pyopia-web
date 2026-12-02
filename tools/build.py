@@ -4,7 +4,8 @@
 
     python tools/build.py [--version TEXT] [--pyodide-dir DIR] [--cache DIR] [--out DIR]
 
-Every input is pinned in tools/bundle.json with its SHA-256: the Pyodide release archive and the pure-Python wheels from PyPI.
+Every input is pinned in tools/bundle.json with its SHA-256: the Pyodide release archive, the PyOPIA engine wheel (a GitHub release) and the
+pure-Python wheels from PyPI.
 Nothing it produces is committed. `--pyodide-dir` reuses an unpacked Pyodide release instead of downloading the archive."""
 import argparse
 import hashlib
@@ -128,6 +129,8 @@ def main():
     try:
         pin = cfg['pyodide']
         rel = args.pyodide_dir or unpack_pyodide(fetch(pin['url'], os.path.join(args.cache, f"pyodide-{pin['version']}.tar.bz2"), pin['sha256']), work)
+        eng = cfg['engine']
+        engine_wheel = fetch(eng['url'], os.path.join(args.cache, os.path.basename(eng['url'])), eng['sha256'])
         wheels = pypi_wheels(cfg['wheels'], os.path.join(work, 'wheels'))
         lock, names = trim_lock(json.load(open(os.path.join(rel, 'pyodide-lock.json'))), cfg['packages'], set(cfg['leave_out']))
 
@@ -146,18 +149,19 @@ def main():
             shutil.copy(os.path.join(rel, lock['packages'][name]['file_name']), engine)
         json.dump(lock, open(os.path.join(engine, 'pyodide-lock.json'), 'w'))
 
-        source = f"PyOPIA {cfg['wheels']['pyopia']['version']} from PyPI, unmodified"
+        source = f"{eng['distribution']} {eng['version']} wheel, SHA-256 {eng['sha256'][:12]}"
         zip_tree(os.path.join(engine, 'pyopia.zip'),
-                 [(n, d) for n, d in wheel_files(wheels['pyopia'], lambda n: n.startswith('pyopia/tests/'))]
+                 [(n, d) for n, d in wheel_files(engine_wheel, lambda n: n.startswith('pyopia/tests/'))]
                  + [(fn, open(os.path.join(ROOT, 'pysrc', fn), 'rb').read()) for fn in sorted(os.listdir(os.path.join(ROOT, 'pysrc'))) if fn.endswith('.py')]
-                 + [('build_info.json', json.dumps({'source': source}).encode())])
+                 + [('build_info.json', json.dumps({'source': source, 'distribution': eng['distribution'], 'wheel_sha256': eng['sha256']}).encode())])
         zip_tree(os.path.join(engine, 'extras.zip'), [f for n in ('toml', 'h5netcdf', 'tifffile') for f in wheel_files(wheels[n])])
         sizes = {fn: os.path.getsize(os.path.join(engine, fn)) for fn in sorted(os.listdir(engine)) if fn != 'files.json'}
         json.dump(sizes, open(os.path.join(engine, 'files.json'), 'w'))
 
-        versions = {n: lock['packages'][n]['version'] for n in names} | {n: cfg['wheels'][n]['version'] for n in cfg['wheels'] if n != 'pyopia'}
-        json.dump({'pyopia_web': version, 'pyodide': pin['version'], 'python': lock['info']['python'], 'pyopia': cfg['wheels']['pyopia']['version'],
-                   'pyopia_source': source, 'packages': versions}, open(os.path.join(args.out, 'version.json'), 'w'), indent=1)
+        versions = {n: lock['packages'][n]['version'] for n in names} | {n: cfg['wheels'][n]['version'] for n in cfg['wheels']}
+        json.dump({'pyopia_web': version, 'pyodide': pin['version'], 'python': lock['info']['python'], 'pyopia': eng['version'],
+                   'pyopia_distribution': eng['distribution'], 'pyopia_wheel_sha256': eng['sha256'], 'pyopia_source': source, 'packages': versions},
+                  open(os.path.join(args.out, 'version.json'), 'w'), indent=1)
         notice = open(os.path.join(ROOT, 'THIRD_PARTY_LICENSES.md'), encoding='utf-8').read()
         missing, stale = licence_gaps(notice, versions)
         mb = sum(sizes.values()) / 1e6

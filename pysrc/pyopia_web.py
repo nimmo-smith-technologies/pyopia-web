@@ -38,7 +38,7 @@ def part_columns(kind, labels=()):
 
 
 def versions():
-    """Versions of PyOPIA and of the libraries under it, and where this copy of PyOPIA came from."""
+    """Versions of PyOPIA and of the libraries under it, and which wheel this copy of PyOPIA came from."""
     import sys
     import numpy
     import pyopia
@@ -46,10 +46,11 @@ def versions():
     import skimage
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_info.json')) as fh:
-            source = json.load(fh).get('source') or None
+            info = json.load(fh)
     except (OSError, ValueError):
-        source = None
-    return {'pyopia': pyopia.__version__, 'source': source, 'python': sys.version.split()[0], 'numpy': numpy.__version__,
+        info = {}
+    return {'pyopia': pyopia.__version__, 'source': info.get('source') or None, 'distribution': info.get('distribution') or None,
+            'wheel_sha256': info.get('wheel_sha256') or None, 'python': sys.version.split()[0], 'numpy': numpy.__version__,
             'scipy': scipy.__version__, 'pandas': pd.__version__, 'scikit-image': skimage.__version__}
 
 

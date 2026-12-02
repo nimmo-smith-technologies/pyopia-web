@@ -69,7 +69,7 @@ test("a completed memory test is remembered for the next visit", { timeout: 3000
   await page.click("#ladder");
   await page.waitForFunction(() => { const c = document.querySelector("#ladtab tbody tr:last-child td:last-child"); return c && /fits|failed|did not/.test(c.textContent); }, null, { timeout: 200000 });
   const { ok, fail } = await remembered(page);
-  assert.ok(ok >= 900 && ok <= 1300, `the remembered memory was ${ok} MB`);
+  assert.ok(ok >= 400 && ok <= 900, `the remembered memory was ${ok} MB`);
   assert.equal(fail, undefined);
   await page.reload();
   assert.match(await text(page, "#devmem"), new RegExp(`completed with about ${ok} MB`));
