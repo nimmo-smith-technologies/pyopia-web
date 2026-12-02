@@ -7,8 +7,8 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO_URL = 'https://github.com/nimmo-smith-technologies/pyopia-web'
-# SHA-256 of the unmodified AGPL-3.0 text from the SPDX licence list (AGPL-3.0-or-later.txt)
-AGPL_SHA256 = 'd8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee'
+# SHA-256 of the unmodified AGPL-3.0 text from the Free Software Foundation (https://www.gnu.org/licenses/agpl-3.0.txt)
+AGPL_SHA256 = '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0'
 
 
 def test_licence_text_is_unmodified():
