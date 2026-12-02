@@ -105,3 +105,17 @@ test("a profile named in the address must be a .json file in the page's folder",
     assert.equal(P.profileUrl(v, BASE), null, String(v));
   }
 });
+
+test("kinds in the index: one known kind locks the page, anything else leaves the choice and says why", () => {
+  assert.deepEqual(P.allowedKinds(undefined), { lock: null, problem: null });
+  assert.deepEqual(P.allowedKinds(["holo"]), { lock: "holo", problem: null });
+  assert.deepEqual(P.allowedKinds(["silcam", "silcam"]), { lock: "silcam", problem: null });
+  assert.deepEqual(P.allowedKinds(["holo", "silcam"]), { lock: null, problem: null });
+  assert.equal(P.allowedKinds(["holo", "other"]).lock, "holo");
+  assert.match(P.allowedKinds(["holo", "other"]).problem, /not known here.*other/);
+  for (const bad of [[], ["other"], "holo", { holo: true }, 3]) {
+    const r = P.allowedKinds(bad);
+    assert.equal(r.lock, null);
+    assert.ok(r.problem, JSON.stringify(bad));
+  }
+});

@@ -63,6 +63,7 @@
   const inputs = {}, labels = {}, groupBoxes = [];
   const P = window.pyopiaProfiles;
   let activeProfile = null;         // the instrument profile whose button was pressed last
+  let lockedKind = null;            // the one kind of images the page offers, when profiles/index.json says so
 
   function buildSettings() {
     const host = $("fields");
@@ -104,11 +105,13 @@
   function syncKind() {
     const k = kindNow();
     for (const f of fields) labels[f.key].hidden = !f.kinds.includes(k);
+    if (lockedKind) labels["instrument.kind"].hidden = true;         // nothing to choose
     for (const [box, keys] of groupBoxes) box.hidden = keys.every((key) => labels[key].hidden);
     $("classbox").hidden = k !== "silcam";
     $("picker").accept = k === "silcam" ? ".silc,.bsilc,.bmp,.zip" : ".pgm,.tif,.tiff,.png,.zip";
   }
   function applySettings(values) {
+    if (lockedKind) values = { ...values, "instrument.kind": lockedKind };         // a profile or a saved copy cannot change the kind
     const kind = values["instrument.kind"] === "silcam" ? "silcam" : "holo";        // a profile or a saved copy may set the kind
     for (const f of fields) setValue(f, f.key in values ? values[f.key] : defaultFor(f, kind));
     syncKind();
@@ -232,6 +235,13 @@
     const problems = [], seen = new Set();
     let index = {};
     try { index = await fetchJson(rel("profiles/index.json")); } catch (e) { /* no index: the settings keep their defaults */ }
+    const kinds = P.allowedKinds(index.kinds);
+    if (kinds.problem) problems.push(kinds.problem + ".");
+    if (kinds.lock) {
+      lockedKind = kinds.lock;
+      inputs["instrument.kind"].value = lockedKind;
+      inputs["instrument.kind"].dispatchEvent(new Event("change"));         // the same changes as choosing it: defaults, file types, prompt
+    }
     const wanted = (Array.isArray(index.instruments) ? index.instruments.slice(0, 10) : []).map((n) => ({ name: n, url: P.profileUrl("profiles/" + n, PAGE_BASE) }));
     const fromAddress = new URLSearchParams(location.search).get("profile");
     if (fromAddress != null) wanted.push({ name: fromAddress, url: P.profileUrl(fromAddress, PAGE_BASE) });
@@ -241,6 +251,8 @@
         const v = P.validateInstrument(await fetchJson(w.url), fields);
         if (!v.ok) { problems.push(`${w.name}: ${v.errors.join("; ")}.`); continue; }
         if (v.ignored.length) problems.push(`${w.name}: these settings are not known here and were ignored: ${v.ignored.join(", ")}.`);
+        const pk = v.profile.settings["instrument.kind"];
+        if (lockedKind && pk && pk !== lockedKind) { problems.push(`${w.name}: is for other images than this page offers.`); continue; }
         if (seen.has(v.profile.id)) continue;
         seen.add(v.profile.id);
         const b = el("button", v.profile.label, "secondary");

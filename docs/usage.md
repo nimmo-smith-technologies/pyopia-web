@@ -83,6 +83,12 @@ Profiles are small JSON files that hold data only. They never run code. There ar
 { "instruments": ["sample.json"], "brand": null }
 ```
 
+An optional `"kinds"` list in the same file says which images the page offers: `"holo"` for holograms, `"silcam"` for SilCam images.
+With one kind, for example `{ "instruments": ["sample.json"], "kinds": ["holo"], "brand": null }`, the page is locked to it. The
+"Images from" choice, and the settings and file types of the other kind, are not shown. A profile or a saved copy of the settings for
+the other kind is refused with a message. With two kinds, an empty list or only unknown names, the choice stays as it is, and the
+last two are reported on the page. Without `"kinds"` nothing changes.
+
 **Instrument profile.** Defaults for one data source, shown as one button each in Settings. It can also say how the recording
 time is written in file names. The profile name is saved with each result, with a flag if the values were changed afterwards.
 

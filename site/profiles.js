@@ -118,6 +118,17 @@
     try { const u = new URL(value, pageBase).href; return u.startsWith(pageBase) ? u : null; } catch (e) { return null; }
   }
 
-  const api = { validateInstrument, validateBrand, brandCss, timeFromName, profileUrl, PROFILE_FILE, COLOR_KEYS };
+  // "kinds" in profiles/index.json lists the kinds of images the page offers. One known kind locks the page to it; a list of
+  // several, or no usable list, leaves the choice as it is. Returns {lock: the kind or null, problem: text or null}.
+  const IMAGE_KINDS = ["holo", "silcam"];
+  function allowedKinds(value) {
+    if (value == null) return { lock: null, problem: null };
+    if (!Array.isArray(value)) return { lock: null, problem: '"kinds" in the index must be a list, so it is ignored' };
+    const known = IMAGE_KINDS.filter((k) => value.includes(k)), unknown = value.filter((k) => !IMAGE_KINDS.includes(k));
+    if (!known.length) return { lock: null, problem: '"kinds" in the index names no kind of images this page offers, so it is ignored' };
+    return { lock: known.length === 1 ? known[0] : null, problem: unknown.length ? `"kinds" in the index names kinds that are not known here and were ignored: ${unknown.map((k) => String(k).slice(0, 30)).join(", ")}` : null };
+  }
+
+  const api = { allowedKinds, validateInstrument, validateBrand, brandCss, timeFromName, profileUrl, PROFILE_FILE, COLOR_KEYS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.pyopiaProfiles = api;
 })(typeof self !== "undefined" ? self : this);
