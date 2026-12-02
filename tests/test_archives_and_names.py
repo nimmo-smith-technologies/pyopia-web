@@ -248,3 +248,10 @@ def test_project_metadata_is_cleaned_and_never_states_a_licence_by_default():
     assert got['title'] == 'A title' and got['license'] == 'CC BY 4.0'
     assert len(got['station']) == 100 and got['creator_email'] == 'NOT_SPECIFIED' and 'mystery' not in got
     assert pyopia_web.project_metadata({'metadata': 'not a dict'})['license'] == 'NOT_SPECIFIED'
+
+
+def test_precision_defaults_to_single_and_double_is_passed_on():
+    steps = pyopia_web.pipeline_settings(SETTINGS, '/w')['steps']
+    assert steps['reconstruct']['dtype'] == 'float32'
+    double = pyopia_web.pipeline_settings({**SETTINGS, 'recon': {**SETTINGS['recon'], 'dtype': 'float64'}}, '/w')['steps']
+    assert double['reconstruct']['dtype'] == 'float64'

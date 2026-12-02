@@ -131,22 +131,29 @@ A profile that cannot be read or does not pass the checks is reported on the pag
 
 ## Memory and speed
 
+Reconstruction runs in single precision (float32) unless Settings, Reconstruction, Precision says double (float64, which is what the
+engine does when it is not told otherwise). Single precision takes about half the memory and is faster. It can give slightly different
+numbers: on the 12 sample holograms below (7 analysed, 23 particles) the particle tables from the two precisions are identical, but an earlier
+check of 35 holograms with a pre-release build of the same code found one particle fewer in 19,924 in single precision, and that was not repeated
+with 2.20.0.2. Use double precision to match results made with PyOPIA's own defaults.
+
 Measured in headless Chromium 153 on Linux with pyopia-nst 2.20.0.2 in Pyodide 314.0.7 (Python 3.14.2, numpy 2.4.6, scipy 1.18.0,
-scikit-image 0.26.0, pandas 3.0.2, xarray 2026.2.0), on a synthetic 1600 x 1200 hologram in double precision, which is what the engine
-does by default. The last column is the same reconstruction and focus run natively with the same wheel (Python 3.14.10, numpy 2.4.6).
-Each figure is one run.
+scikit-image 0.26.0, pandas 3.0.2, xarray 2026.2.0), on a synthetic 1600 x 1200 hologram. The last column is the same reconstruction and
+focus run natively in double precision with the same wheel (Python 3.14.10, numpy 2.4.6). Each figure is one run.
 
-| depth planes | engine memory | time in the page | time natively | result |
-|---|---|---|---|---|
-| 11 | 0.6 GB | 1.5 s | 0.6 s | ran |
-| 21 | 0.7 GB | 1.9 s | 0.9 s | ran |
-| 41 | 1.0 GB | 3.6 s | 1.8 s | ran |
-| 51 | 1.1 GB | 4.4 s | 2.2 s | ran |
-| 101 | 1.9 GB | 8.8 s | 4.5 s | ran |
+| depth planes | single: engine memory | single: time in page | double: engine memory | double: time in page | double: time natively |
+|---|---|---|---|---|---|
+| 11 | 0.4 GB | 1.2 s | 0.6 GB | 1.5 s | 0.6 s |
+| 21 | 0.5 GB | 1.4 s | 0.7 GB | 1.9 s | 0.9 s |
+| 41 | 0.7 GB | 2.5 s | 1.0 GB | 3.6 s | 1.8 s |
+| 51 | 0.7 GB | 3.1 s | 1.1 GB | 4.4 s | 2.2 s |
+| 101 | 1.1 GB | 6.1 s | 1.9 GB | 8.8 s | 4.5 s |
 
-That is about 15 MB per plane plus 440 MB at this image size, so PyOPIA's 101-plane example settings run here when the device has
-about 2 GB to spare. The page took between 1.9 and 2.5 times the native time. The particle counts matched native Python at every size. The page's memory
-estimate still uses constants measured with PyOPIA 2.19.0, which needed about four times the memory per plane, so it overestimates until they are re-measured.
+That is about 8 MB per plane plus 370 MB in single precision and about 15 MB per plane plus 440 MB in double precision at this image size,
+so PyOPIA's 101-plane example settings run here in single precision when the device has about 1.2 GB to spare. In double precision the page took
+between 1.9 and 2.5 times the native time. The particle counts (278, 236, 288, 327 and 559) were the same in both precisions and matched native Python
+at every size. The page's memory estimate uses these two fits for the stack, and the 2.19.0 figure of 8 bytes per pixel for each background image,
+which has not been measured again.
 
 The next paragraph was measured with PyOPIA 2.19.0 and has not been repeated with 2.20.0.2.
 

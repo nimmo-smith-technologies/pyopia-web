@@ -26,6 +26,7 @@
     ]],
     ["Reconstruction", [
       ["recon.stack_clean", "Stack clean", "fraction", "number", 0, 1, 0.01, 0.02, null, HOLO],
+      ["recon.dtype", "Precision", "", "select", null, null, null, "float32", [["float32", "single (about half the memory, faster)"], ["float64", "double (PyOPIA's own default)"]], HOLO],
       ["recon.filter_option", "Frequency filter", "", "select", null, null, null, 2, [[0, "none"], [1, "zero frequency"], [2, "zero-frequency row and column"]], HOLO],
     ]],
     ["Focus", [

@@ -145,16 +145,22 @@
   }
   // the number of planes PyOPIA makes: the length of numpy.arange over the same expression
   const nPlanes = (d) => Math.ceil((((d.max_z + d.step_z) * 1e-3) - d.min_z * 1e-3) / (d.step_z * 1e-3));
-  // measured with unmodified PyOPIA 2.19.0 in Pyodide 314.0.7: about 340 MB (the engine's 300 MB and about 40 MB for a run's own results) plus 30.5 bytes
-  // per pixel per plane; a background image is 8 bytes per pixel. Real runs in fresh pages peaked within 1% to 4% of this.
-  const stackMb = (planes) => 340 + 30.5 * IMG.w * IMG.h / 1e6 * planes;
+  // The engine's memory for a hologram, measured in Chromium 153 with pyopia-nst 2.20.0.2 in Pyodide 314.0.7 on a 1600 x 1200 hologram at 11, 21, 41, 51 and
+  // 101 planes. Double precision: 598 / 700 / 992 / 1130 / 1913 MB, which is about 440 MB plus 7.6 bytes per pixel per plane. Single precision: 406 / 487 /
+  // 692 / 692 / 1119 MB, which is about 370 MB plus 4.1 bytes per pixel per plane. Each intercept is the smallest that covers every reading. One run each.
+  const curDtype = () => { try { return readSettings().s.recon.dtype; } catch (e) { return "float32"; } };
+  const stackMb = (planes, dtype) => {
+    const single = (dtype || curDtype()) === "float32";
+    return (single ? 370 : 440) + (single ? 4.1 : 7.6) * IMG.w * IMG.h / 1e6 * planes;
+  };
+  // A background image is 8 bytes per pixel. That figure is from PyOPIA 2.19.0 and has not been measured again with 2.20.0.2.
   // SilCam images: PyOPIA holds each as three float64 planes, F MB for an image. Measured in Chromium with unmodified PyOPIA 2.19.0 on ten example
   // images of 2464 x 2056 pixels (F = 122 MB): the engine's heap peaked at 1,575 / 1,793 / 2,158 / 2,644 MB with a moving average background of
   // 1 / 2 / 3 / 5 files, and at 1,306 MB with a background from all the files. The peak is about 456 MB + F * (8 + 2 files), or 456 MB + 7 F for all
   // the files, which overestimates a little at 1 and 2 files. The size of the example images is assumed, and stated beside the estimate.
   const SIL = { w: 2464, h: 2056 };
   const silcamMb = (s) => Math.round(456 + (24 * SIL.w * SIL.h / 1e6) * (s.background.mode === "all" ? 7 : 8 + 2 * s.background.window));
-  const memoryMb = (s, planes) => Math.round(stackMb(planes) + 8 * IMG.w * IMG.h / 1e6 * (s.background.mode === "all" ? 1 : s.background.window));
+  const memoryMb = (s, planes) => Math.round(stackMb(planes, s.recon.dtype) + 8 * IMG.w * IMG.h / 1e6 * (s.background.mode === "all" ? 1 : s.background.window));
 
   // What this browser has managed, kept between visits so the estimate can say whether a run is likely to fit: `ok` is the most engine memory (MB)
   // a test or run has completed with, `fail` the smallest estimate (MB) at which one ran out. Before there is a failure, the first guess is from a
@@ -994,7 +1000,7 @@
       const row = addRow({ planes: n, status: "running" });
       const record = (rec) => { results.push(rec); store.set(KEYS.res, results); row.remove(); addRow(rec); };
       try {
-        const r = await call({ type: "run", n }), x = r.result;
+        const r = await call({ type: "run", n, dtype: curDtype() }), x = r.result;
         remember({ ok: r.heap });
         record({ planes: x.planes, stack_mb: x.stack_mb, heap: r.heap, per_plane_ms: x.per_plane_ms, t_focus: x.t_focus, total_s: +(x.t_reconstruct + x.t_focus).toFixed(2),
                  particles: x.particles, stack_sum: x.stack_sum, imc_sum: x.imc_sum, status: "ok" });

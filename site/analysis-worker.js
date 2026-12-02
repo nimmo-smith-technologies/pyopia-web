@@ -198,13 +198,13 @@ def finish():
     open('/tmp/state.bin', 'wb').write(_A.state_bytes())
     return json.dumps(summary)
 
-def run(n):
+def run(n, dtype='float32'):
     gc.collect()
     imc = TEST_IM.copy()
     data = {'im_corrected': imc, 'settings': {'general': {'pixel_size': 4.4, 'threads': 1}},
             'holo_recon_params': dict(wavelength=658, n=1.33, offset=27, minZ=0, maxZ=0.5 * (n - 1), stepZ=0.5)}
     t = time.perf_counter()
-    data = holo.Reconstruct(stack_clean=0.02, forward_filter_option=2, inverse_output_option=0)(data)
+    data = holo.Reconstruct(stack_clean=0.02, forward_filter_option=2, inverse_output_option=0, dtype=dtype)(data)
     t_rec = time.perf_counter() - t
     planes = data['im_stack'].shape[0]         # PyOPIA's stack is planes x rows x columns
     if planes != n:
@@ -333,8 +333,8 @@ onmessage = async (e) => {
       post({ id: m.id, ok: true, info, png: buf, heap: heapMB() }, [buf]);
     } else if (m.type === "run") {
       const t = performance.now();
-      py.globals.set("_n", m.n);
-      const out = JSON.parse(py.runPython("run(_n)"));
+      py.globals.set("_n", m.n); py.globals.set("_dt", m.dtype || "float32");
+      const out = JSON.parse(py.runPython("run(_n, _dt)"));
       out.wall_s = +((performance.now() - t) / 1000).toFixed(2);
       post({ id: m.id, ok: true, result: out, heap: heapMB() });
     }

@@ -52,7 +52,7 @@ test("the memory test at 11, 21 and 41 planes fits, and its stack sizes are thos
   }, null, { timeout: 540000 });
   const rows = await page.evaluate(() => [...document.querySelectorAll("#ladtab tbody tr")].map((r) => [...r.cells].map((c) => c.textContent)));
   assert.deepEqual(rows.map((r) => r[0]), ["11", "21", "41"]);
-  assert.deepEqual(rows.map((r) => r[1]), ["169 MB", "323 MB", "630 MB"]);       // 1600 x 1200 x 8 bytes x planes
+  assert.deepEqual(rows.map((r) => r[1]), ["84 MB", "161 MB", "315 MB"]);        // 1600 x 1200 x 4 bytes (single precision, the default) x planes
   assert.deepEqual(rows.map((r) => r[7]), ["fits", "fits", "fits"]);
   const heap = rows.map((r) => parseInt(r[2], 10));
   assert.ok(heap[0] < heap[1] && heap[1] < heap[2], `the heap did not grow with the planes: ${heap}`);
