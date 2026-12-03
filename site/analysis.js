@@ -418,7 +418,7 @@
     derived();
     return target;
   }
-  async function chooseLocal(fileList, inSubfolders = 0) {
+  async function chooseLocal(fileList, inSubfolders = 0, keepResults = false) {
     const files = [...fileList];
     const left = inSubfolders ? ` ${inSubfolders.toLocaleString()} file${inSubfolders === 1 ? "" : "s"} in subfolders ${inSubfolders === 1 ? "was" : "were"} left out.` : "";
     const info = $("localinfo");
@@ -442,6 +442,7 @@
       entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       localEntries = entries;
       if (entries.length) lastChoice = { files, sub: inSubfolders };
+      if (entries.length && !keepResults) clearResults();           // results of other files must not stay on show beside these
       onFilesChanged();
       const mb = entries.reduce((a, e) => a + e.size, 0) / 1e6;
       const skipped = files.length - zips.length - plain.length;
@@ -649,7 +650,7 @@
     setReady(false);
     await loadEngine();
     if (choice) {
-      await chooseLocal(choice.files, choice.sub);
+      await chooseLocal(choice.files, choice.sub, true);
       for (const [id, v] of [["from", from], ["to", to]]) if (v && Number(v) <= localEntries.length) { $(id).value = v; $(id).dispatchEvent(new Event("input", { bubbles: true })); }
     }
     engineDirty = false;
@@ -873,6 +874,16 @@
     };
     $("savemsg").textContent = "";
     $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  // takes the results off the page, as when other files are chosen (the saved run, if any, is a separate card and stays)
+  function clearResults() {
+    if (outputs === null && $("results").hidden) return;
+    $("results").hidden = true;
+    outputs = null; held = false; shownSaved = null;
+    resetMontage(false, "");
+    const img = $("focimg");
+    if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
+    img.hidden = true;
   }
   // the size distribution as points on log-log axes, the usual way to read a particle size distribution
   let chartData = null, axisMode = local.get(AXIS_KEY) === "full" ? "full" : "decades";

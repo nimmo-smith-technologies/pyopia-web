@@ -120,3 +120,23 @@ test("a second memory test starts from a fresh engine, so its heap reading falls
   assert.match(await text(page, "#localinfo"), /^3 frames/, "the files were read again");
   assertClean(p);
 });
+
+test("choosing other files takes the old results off the page, so they are not shown beside the new input", { timeout: 300000 }, async () => {
+  const p = await openPage(browser, site.url);
+  const { page } = p;
+  await loadEngine(page);
+  await page.setInputFiles("#picker", frames().slice(0, 2));
+  await page.waitForFunction(() => /frames/.test(document.getElementById("localinfo").textContent), null, { timeout: 120000 });
+  await page.evaluate(() => { document.getElementById("results").hidden = false; });
+  await page.setInputFiles("#picker", frames().slice(1, 3));
+  await page.waitForFunction(() => /frames/.test(document.getElementById("localinfo").textContent) && document.getElementById("results").hidden, null, { timeout: 120000 });
+  // files that are none of the supported kinds change nothing, so results stay
+  await page.evaluate(() => { document.getElementById("results").hidden = false; });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pyopia-web-none-"));
+  fs.writeFileSync(path.join(dir, "notes.txt"), "x");
+  await page.setInputFiles("#picker", [path.join(dir, "notes.txt")]);
+  await page.waitForFunction(() => /None of those/.test(document.getElementById("localinfo").textContent));
+  assert.equal(await page.evaluate(() => document.getElementById("results").hidden), false);
+  assertClean(p);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
