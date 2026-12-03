@@ -56,9 +56,9 @@ and a run gave the same particles as PyOPIA's own pipeline at the same library v
 - **Background.** The default is PyOPIA's moving average of 5 files, with the image divided by it. The first 5 files build it and give no results.
   The same settings as for holograms are offered: other window sizes, a static background from the first files, or from all of them.
   The result depends strongly on the background: with the example images, a background of 1 file gave 894 particles in the 9 images analysed and a background of 5 files gave 101 in 5.
-- **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels), and the background keeps several. Measured in Chromium with PyOPIA 2.19.0, and not repeated with 2.20.0.2,
-  with ten example images, the engine's heap peaked at 1,575, 1,793, 2,158 and 2,644 MB with a moving average of 1, 2, 3 and 5 files, and at
-  1,306 MB with a background from all the files. The page estimates 456 MB + 122 MB x (8 + 2 x window), assuming images of the example size,
+- **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels), and the background keeps several. Measured in Chromium,
+  with ten example images, the engine's heap peaked at 1,576, 1,794, 2,159 and 2,645 MB with a moving average of 1, 2, 3 and 5 files, and at
+  1,308 MB with a background from all the files (pyopia-nst 2.20.0.2; PyOPIA 2.19.0 gave 1 or 2 MB less at each, so nothing changed). Runs with the classifier were not measured. The page estimates 456 MB + 122 MB x (8 + 2 x window), assuming images of the example size,
   and warns as it does for holograms. SilCam runs have not been measured on a phone or tablet.
 - **Classification.** Optionally choose a PyOPIA classifier model (a `.keras` file) under Settings. The page does not use Keras. It reads the
   file's configuration and weights as data, refuses a model with any layer or setting it does not compute, and runs the network with NumPy.
@@ -150,10 +150,13 @@ focus run natively in double precision with the same wheel (Python 3.14.10, nump
 | 101 | 1.1 GB | 6.1 s | 1.9 GB | 8.8 s | 4.5 s |
 
 That is about 8 MB per plane plus 370 MB in single precision and about 15 MB per plane plus 440 MB in double precision at this image size,
-so PyOPIA's 101-plane example settings run here in single precision when the device has about 1.2 GB to spare. In double precision the page took
+so PyOPIA's 101-plane example settings run here in single precision when the device has about 1.5 GB to spare once the background is counted. In double precision the page took
 between 1.9 and 2.5 times the native time. The particle counts (278, 236, 288, 327 and 559) were the same in both precisions and matched native Python
-at every size. The page's memory estimate uses these two fits for the stack, and the 2.19.0 figure of 8 bytes per pixel for each background image,
-which has not been measured again.
+at every size. A whole run needs more than the reconstruction alone. Measured over 12 sample holograms with moving-average backgrounds of 1 to 10 files, a run peaked at about
+400 MB + 9.3 MB per plane + 23 MB per background file in single precision, and 440 MB + 16.6 MB per plane + 23 MB per background file in double precision.
+That is 4.9 or 8.6 bytes per pixel per plane and 12 bytes per pixel for each background file, not the 8 bytes of one image that the 2.19.0 estimate
+assumed. The page's estimate uses these fits (16 runs, one each), and is above every reading but two, which it is within 5 MB of. The readings departed
+from the fits by up to 34 MB, so treat the estimate as good to about that much.
 
 The next paragraph was measured with PyOPIA 2.19.0 and has not been repeated with 2.20.0.2.
 

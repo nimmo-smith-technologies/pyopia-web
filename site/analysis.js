@@ -145,7 +145,7 @@
   }
   // the number of planes PyOPIA makes: the length of numpy.arange over the same expression
   const nPlanes = (d) => Math.ceil((((d.max_z + d.step_z) * 1e-3) - d.min_z * 1e-3) / (d.step_z * 1e-3));
-  // The engine's memory for a hologram, measured in Chromium 153 with pyopia-nst 2.20.0.2 in Pyodide 314.0.7 on a 1600 x 1200 hologram at 11, 21, 41, 51 and
+  // The memory test, which only reconstructs, measured in Chromium 153 with pyopia-nst 2.20.0.2 in Pyodide 314.0.7 on a 1600 x 1200 hologram at 11, 21, 41, 51 and
   // 101 planes. Double precision: 598 / 700 / 992 / 1130 / 1913 MB, which is about 440 MB plus 7.6 bytes per pixel per plane. Single precision: 406 / 487 /
   // 692 / 692 / 1119 MB, which is about 370 MB plus 4.1 bytes per pixel per plane. Each intercept is the smallest that covers every reading. One run each.
   const curDtype = () => { try { return readSettings().s.recon.dtype; } catch (e) { return "float32"; } };
@@ -153,18 +153,28 @@
     const single = (dtype || curDtype()) === "float32";
     return (single ? 370 : 440) + (single ? 4.1 : 7.6) * IMG.w * IMG.h / 1e6 * planes;
   };
-  // A background image is 8 bytes per pixel. That figure is from PyOPIA 2.19.0 and has not been measured again with 2.20.0.2.
+  // A whole run, measured the same way with 12 sample holograms (peak engine memory in a fresh page, 8 runs per precision: 11 planes with moving average
+  // backgrounds of 1, 2, 5 and 10 files, 21, 41 and 51 planes with 5 files, 51 planes with 10). A least-squares fit gave, in single precision, 372 MB plus
+  // 9.3 MB per plane plus 23 MB per background file, and in double precision 421 MB plus 16.6 MB per plane plus 23 MB per background file, with readings
+  // within 34 MB of the fit. Per pixel that is 4.9 or 8.6 bytes per plane and 12 bytes per background file (not the 8 bytes of one image, which is what the
+  // 2.19.0 estimate assumed). The intercepts are raised to 400 and 440 MB so the estimate is above every reading but two, which it is within 5 MB of. A background from all the files
+  // measured 487 MB (single) and 620 MB (double) at 11 planes, below the estimate for one background file, so it is counted as one.
+  const memoryMb = (s, planes) => {
+    const single = s.recon.dtype === "float32", px = IMG.w * IMG.h / 1e6;
+    return Math.round((single ? 400 : 440) + (single ? 4.9 : 8.6) * px * planes + 12 * px * (s.background.mode === "all" ? 1 : s.background.window));
+  };
   // SilCam images: PyOPIA holds each as three float64 planes, F MB for an image. Measured in Chromium with unmodified PyOPIA 2.19.0 on ten example
   // images of 2464 x 2056 pixels (F = 122 MB): the engine's heap peaked at 1,575 / 1,793 / 2,158 / 2,644 MB with a moving average background of
-  // 1 / 2 / 3 / 5 files, and at 1,306 MB with a background from all the files. The peak is about 456 MB + F * (8 + 2 files), or 456 MB + 7 F for all
-  // the files, which overestimates a little at 1 and 2 files. The size of the example images is assumed, and stated beside the estimate.
+  // 1 / 2 / 3 / 5 files, and at 1,306 MB with a background from all the files. With pyopia-nst 2.20.0.2 the same runs peaked at 1,576 / 1,794 / 2,159 /
+  // 2,645 MB and 1,308 MB, so the fit below stands unchanged. Runs with the classifier were not measured. The peak is about 456 MB + F * (8 + 2 files),
+  // or 456 MB + 7 F for all the files, which overestimates a little at 1 and 2 files. The size of the example images is assumed, and stated beside the estimate.
   const SIL = { w: 2464, h: 2056 };
   const silcamMb = (s) => Math.round(456 + (24 * SIL.w * SIL.h / 1e6) * (s.background.mode === "all" ? 7 : 8 + 2 * s.background.window));
-  const memoryMb = (s, planes) => Math.round(stackMb(planes, s.recon.dtype) + 8 * IMG.w * IMG.h / 1e6 * (s.background.mode === "all" ? 1 : s.background.window));
 
   // What this browser has managed, kept between visits so the estimate can say whether a run is likely to fit: `ok` is the most engine memory (MB)
   // a test or run has completed with, `fail` the smallest estimate (MB) at which one ran out. Before there is a failure, the first guess is from a
-  // phone that completed a run estimated at about 1,240 MB and crashed at about 1,470 MB.
+  // phone that completed a run estimated at about 1,240 MB and crashed at about 1,470 MB. Those estimates followed the engine's memory
+  // closely, and the phone's limit is in memory rather than in estimates, so the figure is kept; it was not measured again with 2.20.0.2.
   const MEMORY_KEY = "pyopia-web.memory", FIRST_GUESS_MB = 1250;
   const device = () => local.get(MEMORY_KEY) || {};
   function remember(change) {

@@ -15,10 +15,10 @@ const remembered = (page) => page.evaluate((k) => JSON.parse(localStorage.getIte
 
 test("with no history the default does not warn, and a 0.25 mm step is warned about", { timeout: 60000 }, async () => {
   const p = await openPage(browser, site.url);
-  assert.match(await text(p.page, "#derived"), /^11 depth planes, about 533 MB of memory for 1600 x 1200 images\.$/);
+  assert.match(await text(p.page, "#derived"), /^11 depth planes, about 619 MB of memory for 1600 x 1200 images\.$/);
   assert.equal(await warns(p.page), false);
   await setSettings(p.page, { "depth.step_z": 0.25 });
-  assert.match(await text(p.page, "#derived"), /^201 depth planes, about 2,029 MB of memory for 1600 x 1200 images\. That may not fit in this browser/);
+  assert.match(await text(p.page, "#derived"), /^201 depth planes, about 2,406 MB of memory for 1600 x 1200 images\. That may not fit in this browser/);
   assert.equal(await warns(p.page), true);
   assertClean(p);
 });
@@ -29,14 +29,14 @@ test("a remembered failure sets the limit, and a remembered success lifts the fi
   await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ ok: 971, fail: 1530 })), KEY);
   await page.reload();
   assert.match(await text(page, "#devmem"), /^Remembered for this browser: completed with about 971 MB, ran out at about 1530 MB\./);
-  await setSettings(page, { "depth.step_z": 0.5 });                                 // 101 planes, about 1,242 MB: below the failure
+  await setSettings(page, { "depth.step_z": 0.5 });                                 // 101 planes, about 1,465 MB: below the failure
   assert.equal(await warns(page), false);
-  await setSettings(page, { "depth.step_z": 0.3 });                                 // 168 planes, about 1,769 MB: above it
+  await setSettings(page, { "depth.step_z": 0.3 });                                 // 168 planes, about 2,096 MB: above it
   assert.match(await text(page, "#derived"), /ran out of memory at about 1530 MB, so this will probably not fit/);
   assert.equal(await warns(page), true);
-  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ ok: 2000 })), KEY);
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ ok: 2200 })), KEY);
   await page.reload();
-  await setSettings(page, { "depth.step_z": 0.3 });                                 // about 1,769 MB, within what this browser has managed
+  await setSettings(page, { "depth.step_z": 0.3 });                                 // about 2,096 MB, within what this browser has managed
   assert.equal(await warns(page), false);
   assertClean(p);
 });
