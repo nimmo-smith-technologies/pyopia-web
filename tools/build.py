@@ -23,7 +23,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the files of a Pyodide release the page needs besides the packages (the .mjs files are the loader, run in the worker)
 RUNTIME = ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip']
-STAMPED = re.compile(r'((?:src|href)="(?:style\.css|schema\.js|profiles\.js|analysis\.js))"')
+STAMPED = re.compile(r'((?:src|href)="(?:style\.css|schema\.js|profiles\.js|analysis\.js|theme\.js))"')
 
 
 def norm(name):

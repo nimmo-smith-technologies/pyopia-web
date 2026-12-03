@@ -31,6 +31,7 @@ jobs:
       - run: node --check site/analysis-worker.js
       - run: node --check site/profiles.js
       - run: node --check site/schema.js
+      - run: node --check site/theme.js
       - run: node --test "tests/*.test.mjs"
       - run: pytest
       - name: Check sign-off on pull request commits

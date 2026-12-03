@@ -16,7 +16,7 @@ import build  # noqa: E402
 def test_the_pages_own_files_get_the_build_version_in_their_address():
     html = (ROOT / 'site' / 'index.html').read_text(encoding='utf-8')
     stamped = build.stamp_html(html, 'abc123')
-    for name in ('style.css', 'schema.js', 'profiles.js', 'analysis.js'):
+    for name in ('style.css', 'schema.js', 'profiles.js', 'analysis.js', 'theme.js'):
         assert f'"{name}?v=abc123"' in stamped and f'"{name}"' not in stamped
     assert len(stamped) > len(html) > 0
     assert 'https://github.com' in stamped                      # other addresses are left alone

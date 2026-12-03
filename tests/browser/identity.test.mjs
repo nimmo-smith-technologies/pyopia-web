@@ -46,3 +46,23 @@ test("the icons for the tab, the bookmark and the home screen exist, and the man
   assert.equal((await page.evaluate(async () => (await fetch("logo.svg")).ok)), true);
   assertClean(p);
 });
+
+test("the theme button switches between light and dark, and the browser remembers the choice", { timeout: 60000 }, async () => {
+  const p = await openPage(browser, site.url);
+  const { page } = p;
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const theme = () => page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+  const first = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const other = first === "dark" ? "light" : "dark";
+  assert.equal(await theme(), null, "until chosen the page follows the system");
+  const before = await bg();
+  await page.click("#themebtn");
+  assert.equal(await theme(), other);
+  assert.notEqual(await bg(), before);
+  await page.reload();
+  assert.equal(await theme(), other, "kept after a reload");
+  assert.match(await page.textContent("#themebtn"), first === "dark" ? /Dark/ : /Light/);
+  await page.click("#themebtn");
+  assert.equal(await theme(), first);
+  assertClean(p);
+});

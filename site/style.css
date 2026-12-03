@@ -23,6 +23,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 sys
 header.top, main, footer { max-width: 760px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
 header.top { padding-top: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 header.top .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+header.top .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 header.top .repo { display: inline-block; padding: 8px 14px; border: 1px solid var(--heading); border-radius: 8px; color: var(--heading);
   font-weight: 700; text-decoration: none; background: var(--card); }
 header.top .repo:hover { background: var(--line); }
