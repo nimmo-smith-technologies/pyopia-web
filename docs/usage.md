@@ -1,5 +1,8 @@
 # Using pyopia-web
 
+The page runs pyopia-nst 2.20.0.2, a build of PyOPIA based on 2.20.0. Results made with it can differ from results made with older PyOPIA
+releases, such as 2.19.0, which had known problems that later releases fixed. Saved results record the distribution, version and wheel hash.
+
 ## Steps
 
 1. **Load the engine.** The first visit downloads Python and the libraries; later visits use the browser cache. The page shows

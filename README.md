@@ -3,6 +3,9 @@
 [PyOPIA](https://github.com/SINTEF/pyopia) in your browser. No server, no Docker, no install. The analysis runs on your own
 device in [Pyodide](https://pyodide.org) (Python compiled to WebAssembly), and your images stay on it.
 
+The analysis engine is [pyopia-nst](https://github.com/nimmo-smith-technologies/pyopia-nst), a build of PyOPIA based on
+[SINTEF's PyOPIA](https://github.com/SINTEF/pyopia) 2.20.0. The page shows the exact version and wheel hash it runs.
+
 A light companion to [pyopia-gui](https://github.com/nimmo-smith-technologies/pyopia-gui), which runs PyOPIA through Docker and
 suits large jobs. Use pyopia-web for quick looks, checking settings, teaching, and laptops, tablets and phones.
 
@@ -35,7 +38,7 @@ Copyright 2026 Nimmo Smith Technologies Limited. GNU Affero General Public Licen
 requires you to offer them your source. Every page links to this repository. Third-party licences are in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-PyOPIA is by SINTEF Ocean and contributors (BSD-3-Clause). This project is not endorsed by SINTEF.
+PyOPIA is by SINTEF Ocean and contributors (BSD-3-Clause). This project is not endorsed by SINTEF, and neither is pyopia-nst.
 
 ## Contributing
 

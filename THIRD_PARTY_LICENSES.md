@@ -5,8 +5,10 @@ Regenerate the package table for a build with `tools/third_party_licenses.py`.
 
 ## PyOPIA (pyopia-nst 2.20.0.2)
 
-https://github.com/nimmo-smith-technologies/pyopia-nst, BSD-3-Clause, a release of https://github.com/SINTEF/pyopia (its wheel's licence
-file and metadata agree). The wheel is copied into the site unmodified, apart from leaving out its tests.
+The analysis engine is pyopia-nst 2.20.0.2, https://github.com/nimmo-smith-technologies/pyopia-nst, a build of PyOPIA by Nimmo Smith
+Technologies Limited. It is based on PyOPIA 2.20.0 from https://github.com/SINTEF/pyopia and is licensed BSD-3-Clause. The changes from
+upstream are listed in the pyopia-nst repository. The wheel is copied into the site unmodified, apart from leaving out its tests. Its
+licence file and metadata agree.
 
 ```
 Copyright 2018 SINTEF OCEAN
