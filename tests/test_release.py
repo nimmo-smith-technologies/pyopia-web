@@ -84,3 +84,13 @@ def test_a_build_without_a_page_or_with_its_own_licence_file_is_refused(dist, tm
     (dist / 'LICENSE').write_text('other')
     _, problems = package_release.pack(str(dist), str(tmp_path / 'out'), '1.2.3')
     assert 'LICENSE is already in the built site' in problems and 'index.html is missing from the built site' in problems
+
+
+def test_the_engine_pin_is_compared_with_the_releases_checksum_file():
+    import check_engine_pin
+    engine = {'url': 'https://example.org/dl/pkg-1.0-py3-none-any.whl', 'sha256': 'AB' * 32}
+    good = f"{'ab' * 32}  pkg-1.0-py3-none-any.whl\n{'cd' * 32}  pkg-1.0.tar.gz\n"
+    assert check_engine_pin.problem(engine, good) is None
+    assert check_engine_pin.problem(engine, good.replace('ab', 'ef', 1)) is not None
+    assert 'does not list' in check_engine_pin.problem(engine, f"{'ab' * 32}  other.whl\n")
+    assert check_engine_pin.problem(engine, f"{'ab' * 32} *pkg-1.0-py3-none-any.whl\n") is None

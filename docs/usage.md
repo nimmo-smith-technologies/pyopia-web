@@ -139,6 +139,7 @@ engine does when it is not told otherwise). Single precision takes about half th
 numbers: on the 12 sample holograms below (7 analysed, 23 particles) the particle tables from the two precisions are identical, but an earlier
 check of 35 holograms with a pre-release build of the same code found one particle fewer in 19,924 in single precision, and that was not repeated
 with 2.20.0.2. Use double precision to match results made with PyOPIA's own defaults.
+The engine's `workers` option is not offered: Pyodide has no usable threads, so reconstruction runs on one.
 
 Measured in headless Chromium 153 on Linux with pyopia-nst 2.20.0.2 in Pyodide 314.0.7 (Python 3.14.2, numpy 2.4.6, scipy 1.18.0,
 scikit-image 0.26.0, pandas 3.0.2, xarray 2026.2.0), on a synthetic 1600 x 1200 hologram. The last column is the same reconstruction and
