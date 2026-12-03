@@ -129,6 +129,15 @@
     return { lock: known.length === 1 ? known[0] : null, problem: unknown.length ? `"kinds" in the index names kinds that are not known here and were ignored: ${unknown.map((k) => String(k).slice(0, 30)).join(", ")}` : null };
   }
 
-  const api = { allowedKinds, validateInstrument, validateBrand, brandCss, timeFromName, profileUrl, PROFILE_FILE, COLOR_KEYS };
+  // "hide" in profiles/index.json lists the blocks of the page to leave out. Unknown names, and a value that is not a list, are ignored and reported.
+  const BLOCKS = ["exampledata"];
+  function hiddenBlocks(value) {
+    if (value == null) return { hide: [], problem: null };
+    if (!Array.isArray(value)) return { hide: [], problem: '"hide" in the index must be a list, so it is ignored' };
+    const hide = BLOCKS.filter((b) => value.includes(b)), unknown = value.filter((b) => !BLOCKS.includes(b));
+    return { hide, problem: unknown.length ? `"hide" in the index names blocks that are not known here and were ignored: ${unknown.map((b) => String(b).slice(0, 30)).join(", ")}` : null };
+  }
+
+  const api = { allowedKinds, hiddenBlocks, BLOCKS, validateInstrument, validateBrand, brandCss, timeFromName, profileUrl, PROFILE_FILE, COLOR_KEYS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.pyopiaProfiles = api;
 })(typeof self !== "undefined" ? self : this);

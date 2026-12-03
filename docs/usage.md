@@ -97,6 +97,10 @@ With one kind, for example `{ "instruments": ["sample.json"], "kinds": ["holo"],
 the other kind is refused with a message. With two kinds, an empty list or only unknown names, the choice stays as it is, and the
 last two are reported on the page. Without `"kinds"` nothing changes.
 
+An optional `"hide"` list in the same file leaves blocks of the page out. The one block it knows is `"exampledata"`, the Example data card
+in the header, which links to PyOPIA's sample files. For example `{ "instruments": ["sample.json"], "hide": ["exampledata"], "brand": null }`.
+An unknown name is ignored and reported on the page, as for `"kinds"`. Without `"hide"` nothing changes.
+
 **Instrument profile.** Defaults for one data source, offered through one "Use example settings" button in Settings, which applies the profile for the kind of images chosen (a profile named in the address takes precedence). It can also say how the recording
 time is written in file names. The profile name is saved with each result, with a flag if the values were changed afterwards.
 

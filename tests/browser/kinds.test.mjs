@@ -69,3 +69,18 @@ test("two kinds, an empty list or an unknown kind leave the choice as it is, and
     await closePages();
   }
 });
+
+test("hide in the index leaves out the Example data card, and an unknown name changes nothing but is reported", { timeout: 60000 }, async () => {
+  const shown = (p) => p.page.evaluate(() => { const e = document.getElementById("exampledata"); return e.getClientRects().length > 0; });
+  const { p: hidden, state: s1 } = await open("hide-example");
+  assert.equal(await shown(hidden), false);
+  assert.equal(s1.message, "");
+  assert.doesNotMatch(s1.visible, /example data/i);
+  assertClean(hidden);
+  const { p: unknown, state: s2 } = await open("hide-unknown");
+  assert.equal(await shown(unknown), true);
+  assert.match(s2.message, /"hide" in the index names blocks that are not known here.*nothing/);
+  assertClean(unknown);
+  const { p: none } = await open("kinds-both");
+  assert.equal(await shown(none), true, "without hide nothing changes");
+});

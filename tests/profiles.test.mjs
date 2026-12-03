@@ -119,3 +119,17 @@ test("kinds in the index: one known kind locks the page, anything else leaves th
     assert.ok(r.problem, JSON.stringify(bad));
   }
 });
+
+test("hide in the index: known blocks are left out, unknown names and a value that is not a list are ignored and reported", () => {
+  assert.deepEqual(P.hiddenBlocks(undefined), { hide: [], problem: null });
+  assert.deepEqual(P.hiddenBlocks([]), { hide: [], problem: null });
+  assert.deepEqual(P.hiddenBlocks(["exampledata", "exampledata"]), { hide: ["exampledata"], problem: null });
+  const some = P.hiddenBlocks(["exampledata", "other"]);
+  assert.deepEqual(some.hide, ["exampledata"]);
+  assert.match(some.problem, /not known here.*other/);
+  for (const bad of ["exampledata", { exampledata: true }, 3]) {
+    const r = P.hiddenBlocks(bad);
+    assert.deepEqual(r.hide, []);
+    assert.ok(r.problem, JSON.stringify(bad));
+  }
+});

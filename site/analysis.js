@@ -289,6 +289,9 @@
     try { index = await fetchJson(rel("profiles/index.json")); } catch (e) { /* no index: the settings keep their defaults */ }
     const kinds = P.allowedKinds(index.kinds);
     if (kinds.problem) problems.push(kinds.problem + ".");
+    const blocks = P.hiddenBlocks(index.hide);
+    if (blocks.problem) problems.push(blocks.problem + ".");
+    for (const name of blocks.hide) for (const e of document.querySelectorAll(`[data-block="${name}"]`)) e.hidden = true;
     if (kinds.lock) {
       lockedKind = kinds.lock;
       inputs["instrument.kind"].value = lockedKind;
