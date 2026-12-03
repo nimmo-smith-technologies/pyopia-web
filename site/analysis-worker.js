@@ -96,6 +96,46 @@ def make_test_image(width, height):
         im[(yy - y) ** 2 + (xx - x) ** 2 < 36] = 0.5
     TEST_IM = im
 
+def silcam_test(width, height, window, settings_json):
+    """The memory test for SilCam images: a moving-average background of N synthetic images, then one more image analysed, all in a
+    folder of their own. Only the size of the images matters for the memory; the last has a few dark discs to find."""
+    import shutil
+    import pyopia_web
+    gc.collect()
+    s = json.loads(settings_json)
+    s['instrument'] = {**s.get('instrument', {}), 'kind': 'silcam'}
+    s['background'] = {'mode': 'accurate', 'window': int(window), 'divide': True}
+    rng = np.random.default_rng(1)
+    im = np.clip(rng.normal(215, 3, (height, width, 1)), 0, 255).astype(np.uint8).repeat(3, axis=2)
+    yy, xx = np.mgrid[0:height, 0:width]
+    last = im.copy()
+    for _ in range(20):
+        y, x = rng.integers(40, height - 40), rng.integers(40, width - 40)
+        last[(yy - y) ** 2 + (xx - x) ** 2 < 100] = 60
+    del yy, xx
+    def npy(a):
+        b = io.BytesIO()
+        np.save(b, a)
+        return b.getvalue()
+    bg_bytes, last_bytes = npy(im), npy(last)
+    del im, last
+    shutil.rmtree('/work-test', ignore_errors=True)
+    t = time.perf_counter()
+    A = pyopia_web.Analysis(s, '/work-test', {}, None)
+    rows = []
+    for k in range(int(window) + 1):
+        name = 'D20240101T000000.%06d.silc' % k
+        rows.append(A.run_file(name, last_bytes if k == window else bg_bytes, name))
+    seconds = round(time.perf_counter() - t, 1)
+    particles = rows[-1].get('particles', 0)
+    status = rows[-1].get('status')
+    del A, rows
+    shutil.rmtree('/work-test', ignore_errors=True)
+    gc.collect()
+    if status != 'processed':
+        raise ValueError('the test image was not processed')
+    return json.dumps({'window': int(window), 'seconds': seconds, 'particles': particles})
+
 class BlobFile(io.RawIOBase):
     """A read-only, seekable file over a browser File or Blob. A worker may read one synchronously, so a zip of any size is read in
     pieces (the central directory, then one member at a time) and never loaded whole."""
@@ -157,6 +197,13 @@ def begin(settings_json, resume_json='', context_json='{}'):
     if resume_json:
         r = json.loads(resume_json)
         _A.restore(open('/tmp/resume.zip', 'rb').read(), open('/tmp/resume.state', 'rb').read(), r['rows'], r.get('prior_seconds', 0))
+
+def probe(name, kind, zip_index, member):
+    import pyopia_web
+    try:
+        return json.dumps(pyopia_web.image_size(read_input(zip_index, member), name, kind))
+    except Exception:
+        return json.dumps(None)
 
 def bg_add(name, zip_index, member):
     try:
@@ -296,6 +343,14 @@ onmessage = async (e) => {
       const scanned = JSON.parse(py.runPython("scan_zips(_zf, _kind)"));
       if (scanned.error) throw new Error(scanned.error);
       post({ id: m.id, ok: true, entries: scanned.entries });
+    } else if (m.type === "probe") {                    // the size of one image, from its header
+      useInput(m);
+      py.globals.set("_name", m.name); py.globals.set("_kind", m.kind === "silcam" ? "silcam" : "holo");
+      post({ id: m.id, ok: true, size: JSON.parse(py.runPython("probe(_name, _kind, _zi, _zm)")) });
+    } else if (m.type === "silcam_test") {            // the SilCam memory test at one background size
+      py.globals.set("_w", m.width); py.globals.set("_h", m.height); py.globals.set("_n", m.window); py.globals.set("_s", JSON.stringify(m.settings));
+      const result = JSON.parse(py.runPython("silcam_test(_w, _h, _n, _s)"));
+      post({ id: m.id, ok: true, result, heap: heapMB() });
     } else if (m.type === "bgadd") {
       useInput(m);
       py.globals.set("_name", m.name);

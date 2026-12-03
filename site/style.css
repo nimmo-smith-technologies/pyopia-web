@@ -102,3 +102,8 @@ button.secondary[aria-pressed="true"] { background: var(--line); border-color: v
 .top8 { margin-top: 8px; }
 .bottom10 { margin-bottom: 10px; }
 .doclink { font-size: 0.85em; font-weight: 400; margin-left: 4px; }
+#settings[data-memory="over"] { border-color: var(--bad); border-width: 2px; }
+#settings[data-memory="tight"] { border-color: var(--warn-line); border-width: 2px; }
+#settings[data-memory="fits"] { border-color: var(--accent); border-width: 2px; }
+header.top > details.card { flex: 1 1 100%; margin: 4px 0 0; }
+#exampledata > p.muted { margin-top: 18px; }

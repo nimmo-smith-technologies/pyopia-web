@@ -45,9 +45,7 @@
     return "unknown browser";
   };
   const browserInfo = () => {
-    const bits = [`${navigator.hardwareConcurrency || "?"} logical cores reported`];
-    bits.push(navigator.deviceMemory ? `about ${navigator.deviceMemory} GB of memory reported` : "no memory figure reported");
-    return bits.join(", ");
+    return navigator.deviceMemory ? `about ${navigator.deviceMemory} GB of memory reported` : "no memory figure reported";      // the page uses one core, so the number of cores is not reported
   };
   let build = null;                 // the build's version.json, when the site has one
   fetch(rel("version.json")).then((r) => (r.ok ? r.json() : null)).then((v) => {
@@ -63,11 +61,13 @@
   const inputs = {}, labels = {}, groupBoxes = [];
   const P = window.pyopiaProfiles;
   let activeProfile = null;         // the instrument profile whose button was pressed last
+  const exampleProfiles = [];       // the instrument profiles the page offers as example settings: {profile, kind, fromAddress}
+  const sizeMeasured = { holo: false, silcam: false };         // whether the image size comes from the files chosen
   let lockedKind = null;            // the one kind of images the page offers, when profiles/index.json says so
 
   function buildSettings() {
-    const host = $("fields");
     for (const [group, list] of SCHEMA) {
+      const host = group === "Instrument" ? $("instrumenthost") : $("fields");         // the kind of images is chosen with the files
       const fs = el("fieldset"), lg = el("legend", group), grid = el("div", null, "fields");
       const doc = docsFor(group);
       if (doc) {
@@ -116,6 +116,11 @@
     if (lockedKind) labels["instrument.kind"].hidden = true;         // nothing to choose
     for (const [box, keys] of groupBoxes) box.hidden = keys.every((key) => labels[key].hidden);
     $("classbox").hidden = k !== "silcam";
+    for (const e of document.querySelectorAll("#exampledata [data-kind]")) e.hidden = !!lockedKind && e.dataset.kind !== lockedKind;      // a page offering one kind shows only its data
+    $("memholo").hidden = k !== "holo";
+    $("memsil").hidden = k !== "silcam";
+    showTestSize();
+    syncExample();
     $("picker").accept = k === "silcam" ? ".silc,.bsilc,.bmp,.zip" : ".pgm,.tif,.tiff,.png,.zip";
   }
   function applySettings(values) {
@@ -167,9 +172,11 @@
   // within 34 MB of the fit. Per pixel that is 4.9 or 8.6 bytes per plane and 12 bytes per background file (not the 8 bytes of one image, which is what the
   // 2.19.0 estimate assumed). The intercepts are raised to 400 and 440 MB so the estimate is above every reading but two, which it is within 5 MB of. A background from all the files
   // measured 487 MB (single) and 620 MB (double) at 11 planes, below the estimate for one background file, so it is counted as one.
+  // the files held for the background: all of them make one image (counted as one), none make no background
+  const bgFiles = (s) => (s.background.mode === "all" ? 1 : s.background.mode === "none" ? 0 : s.background.window);
   const memoryMb = (s, planes) => {
     const single = s.recon.dtype === "float32", px = IMG.w * IMG.h / 1e6;
-    return Math.round((single ? 400 : 440) + (single ? 4.9 : 8.6) * px * planes + 12 * px * (s.background.mode === "all" ? 1 : s.background.window));
+    return Math.round((single ? 400 : 440) + (single ? 4.9 : 8.6) * px * planes + 12 * px * bgFiles(s));
   };
   // SilCam images: PyOPIA holds each as three float64 planes, F MB for an image. Measured in Chromium with unmodified PyOPIA 2.19.0 on ten example
   // images of 2464 x 2056 pixels (F = 122 MB): the engine's heap peaked at 1,575 / 1,793 / 2,158 / 2,644 MB with a moving average background of
@@ -177,7 +184,7 @@
   // 2,645 MB and 1,308 MB, so the fit below stands unchanged. Runs with the classifier were not measured. The peak is about 456 MB + F * (8 + 2 files),
   // or 456 MB + 7 F for all the files, which overestimates a little at 1 and 2 files. The size of the example images is assumed, and stated beside the estimate.
   const SIL = { w: 2464, h: 2056 };
-  const silcamMb = (s) => Math.round(456 + (24 * SIL.w * SIL.h / 1e6) * (s.background.mode === "all" ? 7 : 8 + 2 * s.background.window));
+  const silcamMb = (s) => Math.round(456 + (24 * SIL.w * SIL.h / 1e6) * (s.background.mode === "all" ? 7 : 8 + 2 * bgFiles(s)));
 
   // What this browser has managed, kept between visits so the estimate can say whether a run is likely to fit: `ok` is the most engine memory (MB)
   // a test or run has completed with, `fail` the smallest estimate (MB) at which one ran out. Before there is a failure, the first guess is from a
@@ -197,6 +204,7 @@
     const d = device(), note = $("devmem");
     note.hidden = d.ok == null && d.fail == null;
     note.textContent = `Remembered for this browser: ${deviceText(d)}. Clear results forgets this.`;
+    $("memsummary").textContent = d.ok == null && d.fail == null ? "" : deviceText(d);
     derived();
     summary();
   }
@@ -205,36 +213,49 @@
     d.classList.remove("warn");
     if (errors.length) { d.textContent = errors[0]; d.classList.add("warn"); $("setsummary").textContent = "needs attention"; return; }
     const silcam = s.instrument.kind === "silcam", planes = silcam ? 0 : nPlanes(s.depth), mem = silcam ? silcamMb(s) : memoryMb(s, planes);
-    $("setsummary").textContent = silcam ? `SilCam, ${s.optics.pixel_um} µm pixels, ${s.optics.path_length_mm} mm path, background of ${s.background.mode === "all" ? "all the files" : s.background.window + " files"}`
-      : `${s.optics.pixel_um} µm, ${s.optics.wavelength_nm} nm, ${s.depth.min_z} to ${s.depth.max_z} mm in ${s.depth.step_z} mm steps (${planes} planes)`;
+    $("setsummary").textContent = (silcam ? `SilCam, ${s.optics.pixel_um} µm pixels, ${s.optics.path_length_mm} mm path, ${s.background.mode === "none" ? "no background correction" : "background of " + (s.background.mode === "all" ? "all the files" : s.background.window + " files")}`
+      : `${s.optics.pixel_um} µm, ${s.optics.wavelength_nm} nm, ${s.depth.min_z} to ${s.depth.max_z} mm in ${s.depth.step_z} mm steps (${planes} planes)`);
     const known = device(), less = silcam ? "a smaller background window" : "fewer planes (a larger step or a shorter depth)";
     let warning = "";
     if (known.fail != null && mem >= known.fail) warning = ` A run in this browser ran out of memory at about ${known.fail} MB, so this will probably not fit. Use ${less}.`;
     else if (known.fail == null && mem > Math.max(FIRST_GUESS_MB, known.ok || 0)) warning = ` That may not fit in this browser. ${less[0].toUpperCase() + less.slice(1)} uses less memory.`;
     d.classList.toggle("warn", warning !== "");
+    // flag the Settings card from what this browser has managed: over (a run ran out at or below this), tight (the first guess is exceeded),
+    // fits (a test or run has completed with at least this much), or unflagged when nothing is known
+    const flag = known.fail != null && mem >= known.fail ? "over" : known.ok != null && mem <= known.ok ? "fits" : warning ? "tight" : "";
+    $("settings").dataset.memory = flag;
+    if (flag) $("setsummary").textContent += flag === "fits" ? ", fits in this browser" : ", may not fit in this browser";
     const size = silcam ? SIL : IMG;
     d.textContent = `${silcam ? "" : planes + " depth planes, "}${silcam ? "About" : "about"} ${mem.toLocaleString()} MB of memory for ${size.w} x ${size.h} images.${warning}`;
   }
-  const syncWindow = () => { inputs["background.window"].disabled = inputs["background.mode"].value === "all"; };    // not used when the background is made from all the files
+  const syncWindow = () => {          // the number of files is not used when the background is made from all the files or there is none, and "divide" needs one
+    const m = inputs["background.mode"].value;
+    inputs["background.window"].disabled = m === "all" || m === "none";
+    inputs["background.divide"].disabled = m === "none";
+  };
   function onSettingsChange() { local.set(SETTINGS_KEY, flat()); syncWindow(); derived(); filesInfo(); }
   buildSettings();
   applySettings(local.get(SETTINGS_KEY) || {});
   syncWindow();
-  const holoPrompt = $("localinfo").innerHTML;
-  const filesPrompt = () => (kindNow() === "silcam"
-    ? "Choose SilCam images (.silc, .bsilc or .bmp), or zip files of them, named by their recording time (D<yyyymmddThhmmss.ffffff>). The files are read here and go nowhere else."
-    : null);
+  const PROMPTS = {
+    holo: "Choose hologram images (PGM, TIFF or PNG), a folder of them, or zip files. The files are read here and go nowhere else.",
+    silcam: "Choose SilCam images (.silc, .bsilc or .bmp) named by their recording time (D<yyyymmddThhmmss.ffffff>), a folder of them, or zip files. The files are read here and go nowhere else.",
+  };
+  const setPrompt = () => { $("localinfo").textContent = PROMPTS[kindNow()] + (lockedKind ? "" : " The kind of images is set from the files, or choose it above."); };
+  function switchKind(k) {              // as if chosen in the Instrument section: the defaults, file types and prompt follow
+    inputs["instrument.kind"].value = k;
+    inputs["instrument.kind"].dispatchEvent(new Event("change"));
+  }
   inputs["instrument.kind"].addEventListener("change", () => {          // the defaults that differ by kind of images, and files of the other kind no longer fit
     const k = kindNow();
     for (const f of fields) if (Object.keys(f.defs).length) setValue(f, defaultFor(f, k));
     syncKind();
     localEntries = [];
     onFilesChanged();
-    const p = filesPrompt();
-    if (p) $("localinfo").textContent = p; else $("localinfo").innerHTML = holoPrompt;
+    setPrompt();
     onSettingsChange();
   });
-  if (filesPrompt()) $("localinfo").textContent = filesPrompt();
+  setPrompt();
 
   // ---- profiles: instrument profiles set defaults and file name patterns, a brand profile sets a title, logo and colours -------
   const PAGE_BASE = new URL(".", SCRIPT_URL).href;
@@ -255,6 +276,13 @@
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   }
+  // the example settings for the kind of images chosen: the profile named in the address if it fits, else the first that does
+  function exampleFor(kind) {
+    const fits = exampleProfiles.filter((e) => !e.kind || e.kind === kind);
+    return fits.find((e) => e.fromAddress) || fits[0] || null;
+  }
+  function syncExample() { $("useexample").disabled = !exampleFor(kindNow()); }
+  $("useexample").addEventListener("click", () => { const e = exampleFor(kindNow()); if (e) applyProfile(e.profile); });
   async function loadProfiles() {
     const problems = [], seen = new Set();
     let index = {};
@@ -268,7 +296,7 @@
     }
     const wanted = (Array.isArray(index.instruments) ? index.instruments.slice(0, 10) : []).map((n) => ({ name: n, url: P.profileUrl("profiles/" + n, PAGE_BASE) }));
     const fromAddress = new URLSearchParams(location.search).get("profile");
-    if (fromAddress != null) wanted.push({ name: fromAddress, url: P.profileUrl(fromAddress, PAGE_BASE) });
+    if (fromAddress != null) wanted.push({ name: fromAddress, url: P.profileUrl(fromAddress, PAGE_BASE), fromAddress: true });
     for (const w of wanted) {
       if (!w.url) { problems.push(`${String(w.name).slice(0, 60)}: not a .json file in this page's folder.`); continue; }
       try {
@@ -279,10 +307,7 @@
         if (lockedKind && pk && pk !== lockedKind) { problems.push(`${w.name}: is for other images than this page offers.`); continue; }
         if (seen.has(v.profile.id)) continue;
         seen.add(v.profile.id);
-        const b = el("button", v.profile.label, "secondary");
-        b.type = "button";
-        b.addEventListener("click", () => applyProfile(v.profile));
-        $("profilebtns").append(b);
+        exampleProfiles.push({ profile: v.profile, kind: pk || null, fromAddress: !!w.fromAddress });
       } catch (e) { problems.push(`${w.name}: could not be read (${e.message}).`); }
     }
     if (typeof index.brand === "string") {
@@ -297,6 +322,7 @@
     msg.hidden = !problems.length;
     msg.textContent = problems.length ? "Profiles: " + problems.join(" ") : "";
     msg.classList.toggle("bad", problems.length > 0);
+    syncExample();
   }
   function applyBrand(b, problems) {
     if (b.title) { document.title = b.title; $("brandtitle").textContent = b.title; }
@@ -323,6 +349,8 @@
   }
   // the recording time (UTC, seconds) in a frame's name: the active profile's patterns first, then PyOPIA's own; null if none matches
   const timeFromName = (name) => P.timeFromName(name, activeProfile ? activeProfile.filenames : []);
+  let engineDirty = false;                    // a test or run has used the engine, so its WebAssembly memory has grown and cannot shrink again
+  let lastChoice = null;                      // the files last chosen, to read again after the engine restarts
   let localEntries = [];                      // frames chosen on this device: {name, size, file} or {name, size, zip: {index, member}}
   function onFilesChanged() {
     const n = localEntries.length;
@@ -338,12 +366,13 @@
     return { a, b, n: b - a + 1 };
   }
   function filesInfo() {
-    const r = range(), allMode = $("set-background-mode").value === "all", w = Math.round(Number($("set-background-window").value)) || 0, info = $("filesinfo");
+    const r = range(), mode = $("set-background-mode").value, allMode = mode === "all", w = Math.round(Number($("set-background-window").value)) || 0, info = $("filesinfo");
     info.classList.remove("bad");
     if (!localEntries.length) { info.textContent = "Choose the files to analyse above, then set the range."; return; }
     if (!r) { info.textContent = `Choose files from 1 to ${localEntries.length.toLocaleString()}, with the first no later than the last.`; info.classList.add("bad"); return; }
     let t = `${r.n} file${r.n === 1 ? "" : "s"}. `;
-    if (allMode) t += "The background is the mean of all of them, and every file is analysed.";
+    if (mode === "none") t += "There is no background correction, and every file is analysed.";
+    else if (allMode) t += "The background is the mean of all of them, and every file is analysed.";
     else {
       t += `The first ${w} build the background, `;
       if (r.n <= w) { t += "so there would be nothing left to analyse. Choose more files or a smaller background window."; info.classList.add("bad"); }
@@ -362,24 +391,64 @@
   }
   // ---- files from this device -----------------------------------------------------------------------------------------------
   const imgExt = () => (kindNow() === "silcam" ? /\.(silc|bsilc|bmp)$/i : /\.(pgm|tiff?|png)$/i);
+  const KIND_EXT = { silcam: /\.(silc|bsilc|bmp)$/i, holo: /\.(pgm|tiff?|png)$/i };
+  // the images chosen show which kind they are, unless both kinds are there or the page offers only one
+  const kindOf = (files) => {
+    const sil = files.some((f) => KIND_EXT.silcam.test(f.name)), hol = files.some((f) => KIND_EXT.holo.test(f.name));
+    return sil && !hol ? "silcam" : hol && !sil ? "holo" : null;
+  };
+  function showTestSize() {
+    const k = kindNow(), d = k === "silcam" ? SIL : IMG;
+    $("testsize").textContent = `${d.w} × ${d.h} pixels${sizeMeasured[k] ? ", from your files" : ", assumed until you choose files"}`;
+  }
+  async function readImageSize() {          // the size of the first image sets what the memory estimates and tests assume
+    const e = localEntries[0];
+    if (!e) return;
+    const kind = kindNow(), fm = await frameMsg({ local: e });
+    const r = await call({ type: "probe", name: e.name, kind, ...fm.msg }, fm.transfer);
+    if (!r.size) return null;
+    const target = kind === "silcam" ? SIL : IMG;
+    if (target.w !== r.size[0] || target.h !== r.size[1]) testImageReady = false;
+    target.w = r.size[0]; target.h = r.size[1];
+    sizeMeasured[kind] = true;
+    showTestSize();
+    derived();
+    return target;
+  }
   async function chooseLocal(fileList, inSubfolders = 0) {
-    const files = [...fileList], zips = files.filter((f) => /\.zip$/i.test(f.name)), plain = files.filter((f) => imgExt().test(f.name));
+    const files = [...fileList];
     const left = inSubfolders ? ` ${inSubfolders.toLocaleString()} file${inSubfolders === 1 ? "" : "s"} in subfolders ${inSubfolders === 1 ? "was" : "were"} left out.` : "";
-    const info = $("localinfo"), what = kindNow() === "silcam" ? "SilCam (.silc, .bsilc or .bmp) images" : "PGM, TIFF or PNG images";
+    const info = $("localinfo");
     if (!ready) { info.textContent = "Load PyOPIA first (the panel at the top)."; return; }
-    if (!zips.length && !plain.length) { info.textContent = `None of those are ${what} or zip files.` + left; return; }
+    const shown = kindOf(files);
+    if (shown && shown !== kindNow() && !lockedKind) switchKind(shown);
+    const zips = files.filter((f) => /\.zip$/i.test(f.name)), plain = files.filter((f) => imgExt().test(f.name));
+    const what = () => (kindNow() === "silcam" ? "SilCam (.silc, .bsilc or .bmp) images" : "PGM, TIFF or PNG images");
+    if (!zips.length && !plain.length) { info.textContent = `None of those are ${what()} or zip files.` + left; return; }
     info.textContent = "Reading the file list…";
     try {
+      const scan = async () => (await call({ type: "scan", files: zips, kind: kindNow() })).entries;
+      let found = zips.length ? await scan() : [];
+      if (zips.length && !found.length && !plain.length && !lockedKind) {         // zips of the other kind of images
+        switchKind(kindNow() === "silcam" ? "holo" : "silcam");
+        found = await scan();
+        if (!found.length) switchKind(kindNow() === "silcam" ? "holo" : "silcam");
+      }
       const entries = plain.map((f) => ({ name: f.name, size: f.size, file: f }));
-      if (zips.length) for (const e of (await call({ type: "scan", files: zips, kind: kindNow() })).entries) entries.push({ name: e.name, size: e.size, zip: { index: e.zip, member: e.member } });
+      for (const e of found) entries.push({ name: e.name, size: e.size, zip: { index: e.zip, member: e.member } });
       entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       localEntries = entries;
+      if (entries.length) lastChoice = { files, sub: inSubfolders };
       onFilesChanged();
       const mb = entries.reduce((a, e) => a + e.size, 0) / 1e6;
       const skipped = files.length - zips.length - plain.length;
       info.textContent = entries.length
         ? `${entries.length.toLocaleString()} frames (${mb.toFixed(0)} MB) from ${plain.length} file${plain.length === 1 ? "" : "s"} and ${zips.length} zip${zips.length === 1 ? "" : "s"}; first ${entries[0].name}, last ${entries[entries.length - 1].name}.${skipped ? ` ${skipped} other file${skipped === 1 ? " was" : "s were"} ignored.` : ""}${left}`
-        : `No ${what} were found in those files.` + left;
+        : `No ${what()} were found in those files.` + left;
+      if (entries.length) {
+        const size = await readImageSize().catch(() => null);
+        if (size) info.textContent += ` Images are ${size.w} × ${size.h} pixels.`;
+      }
     } catch (e) { info.textContent = "Could not read those files: " + e.message; }
   }
   $("pick").addEventListener("click", () => $("picker").click());
@@ -523,6 +592,7 @@
     $("gatehint").hidden = on;
     $("recresume").disabled = !on;
     $("ladder").disabled = !on;
+    $("silladder").disabled = !on;
     $("process").disabled = !on;
     $("engine").open = !on;               // open while loading is the thing to do, folded away once it is done
   }
@@ -564,6 +634,24 @@
     return loading;
   }
   $("load").addEventListener("click", () => { loadEngine().catch(() => {}); });
+  // A test measures the engine's WebAssembly memory, which only ever grows. So a test after any earlier test or run starts with a fresh engine,
+  // and the files chosen are read again (a range already set is kept).
+  async function freshEngine() {
+    if (!engineDirty || !ready) return;
+    const choice = lastChoice, from = $("from").value, to = $("to").value;
+    $("testnote").textContent = "Restarting PyOPIA so the memory reading starts from nothing…";
+    if (worker) worker.terminate();
+    worker = null; testImageReady = false; lastRun = null; showResumeHere(false);
+    localEntries = [];
+    setReady(false);
+    await loadEngine();
+    if (choice) {
+      await chooseLocal(choice.files, choice.sub);
+      for (const [id, v] of [["from", from], ["to", to]]) if (v && Number(v) <= localEntries.length) { $(id).value = v; $(id).dispatchEvent(new Event("input", { bubbles: true })); }
+    }
+    engineDirty = false;
+    $("testnote").textContent = "";
+  }
   $("stop").addEventListener("click", () => {
     if (busy) return;
     if (worker) worker.terminate();
@@ -593,7 +681,7 @@
   let stopRequested = false;
   let lastRun = null;                   // a run stopped with "Stop after this file": the worker still holds its pipeline, so it can carry on
   const showResumeHere = (on) => { $("resumehere").hidden = !on; };
-  function lock(on) { for (const id of ["process", "load", "ladder", "clearres", "recresume", "resumehere"]) $(id).disabled = on || (id === "load" && ready) || (["ladder", "recresume"].includes(id) && !ready); $("cancel").hidden = !on; $("cancel").disabled = false; }
+  function lock(on) { for (const id of ["process", "load", "ladder", "silladder", "clearres", "recresume", "resumehere"]) $(id).disabled = on || (id === "load" && ready) || (["ladder", "silladder", "recresume"].includes(id) && !ready); $("cancel").hidden = !on; $("cancel").disabled = false; }
   const span = (a, b) => Array.from({ length: Math.max(0, b - a) }, (_, k) => a + k);
   async function processFiles(opts) {
     if (busy) return;
@@ -605,10 +693,10 @@
     showResumeHere(false);
     $("procinfo").textContent = "";
     const { s, errors } = cont ? { s: cont.s, errors: [] } : readSettings();
-    const r = cont ? cont.range : range(), allMode = s.background.mode === "all", nbg = allMode ? 0 : s.background.window;
+    const r = cont ? cont.range : range(), allMode = s.background.mode === "all", noBg = s.background.mode === "none", nbg = allMode || noBg ? 0 : s.background.window;
     let problem = errors[0];
     if (!problem && !r) problem = "Choose a valid range of files.";
-    if (!problem && !allMode && r.n <= nbg) problem = `The first ${nbg} files build the background, so choose more than ${nbg} files or a smaller background window.`;
+    if (!problem && !allMode && !noBg && r.n <= nbg) problem = `The first ${nbg} files build the background, so choose more than ${nbg} files or a smaller background window.`;
     if (!problem && resume && r.n !== resume.total) problem = "The files selected are not those of the saved run.";
     if (problem) return showError(problem);
     const files = cont ? cont.files : selectedFiles(), silcam = s.instrument.kind === "silcam", planes = silcam ? 0 : nPlanes(s.depth), localNames = files.map((f) => f.local.name);
@@ -619,6 +707,7 @@
     lock(true);
     $("pbar").hidden = false;
     $("pbar").removeAttribute("value");
+    engineDirty = true;
     store.set(KEYS.batch, { planes, silcam, mb: silcam ? silcamMb(s) : memoryMb(s, planes) });
     let peak = cont ? cont.peak : 0;
     const track = (r) => { peak = Math.max(peak, r.heap); return r; };      // the largest WebAssembly memory seen
@@ -637,7 +726,7 @@
       }
       // the background: made from all the files, or (resuming) rebuilt from the files just before the stopping point
       const used = resume ? resume.summary.files_table.filter((r) => r.status !== "skipped").map((r) => r.index) : [];      // skipped files built nothing
-      const prime = cont ? [] : allMode ? span(0, files.length) : resume ? (s.background.mode === "pass" ? used.slice(0, nbg) : used.slice(-nbg)) : [];
+      const prime = cont || noBg ? [] : allMode ? span(0, files.length) : resume ? (s.background.mode === "pass" ? used.slice(0, nbg) : used.slice(-nbg)) : [];
       if (prime.length) {
         for (let k = 0; k < prime.length; k++) {
           if (stopRequested) throw new Error("Stopped while building the background, so there are no results.");
@@ -843,7 +932,7 @@
     add("path", { class: "ln", d: path });
     for (const p of pts) add("circle", { class: "pt", cx: X(p.x).toFixed(1), cy: Y(p.y).toFixed(1), r: 2.5 });
     add("text", { x: L + (VW - L - R) / 2, y: VH - 4, "text-anchor": "middle" }, "particle size (µm, equivalent diameter)");
-    add("text", { x: 9, y: T + (VH - B - T) / 2, "text-anchor": "middle", transform: `rotate(-90 9 ${T + (VH - B - T) / 2})` }, "per µm per litre");
+    add("text", { x: 9, y: T + (VH - B - T) / 2, "text-anchor": "middle", transform: `rotate(-90 9 ${T + (VH - B - T) / 2})` }, "particles per µm per litre");
     host.append(svg);
   }
   // the plot as a stand-alone SVG on a white page, with plain colours instead of the page's theme
@@ -1023,16 +1112,28 @@
     $("ladtab").tBodies[0].append(tr);
     return tr;
   }
-  function redrawLadder() {
-    $("ladtab").tBodies[0].replaceChildren();
-    $("ladtab").hidden = !results.length;
-    for (const r of results) addRow(r);
+  function addSilRow(r) {
+    $("siltab").hidden = false;
+    const tr = el("tr");
+    for (const c of [r.window, r.heap ? r.heap + " MB" : "", r.seconds != null ? r.seconds + " s" : "", r.particles != null ? r.particles : ""]) tr.append(el("td", c));
+    tr.append(el("td", r.status === "ok" ? "fits" : r.status === "running" ? "running…" : r.status, r.status === "ok" ? "ok" : r.status === "running" ? "run" : "bad"));
+    $("siltab").tBodies[0].append(tr);
+    return tr;
   }
-  const setTestBusy = (on) => { busy = on; $("ladder").disabled = $("clearres").disabled = $("process").disabled = on; };
+  function redrawLadder() {
+    const holo = results.filter((r) => r.kind !== "silcam"), sil = results.filter((r) => r.kind === "silcam");
+    $("ladtab").tBodies[0].replaceChildren();
+    $("ladtab").hidden = !holo.length;
+    for (const r of holo) addRow(r);
+    $("siltab").tBodies[0].replaceChildren();
+    $("siltab").hidden = !sil.length;
+    for (const r of sil) addSilRow(r);
+  }
+  const setTestBusy = (on) => { busy = on; $("ladder").disabled = $("silladder").disabled = $("clearres").disabled = $("process").disabled = on; };
   $("ladder").addEventListener("click", async () => {
     if (!ready || busy) return;
     setTestBusy(true);
-    try { await ensureTestImage(); }
+    try { await freshEngine(); setTestBusy(true); await ensureTestImage(); engineDirty = true; }
     catch (e) { setTestBusy(false); return notice("Could not prepare the test hologram: " + e.message); }
     const rungs = [...document.querySelectorAll("#rungs input:checked, #rungs2 input:checked")].map((i) => +i.value).sort((a, b) => a - b);
     for (const n of rungs) {
@@ -1047,6 +1148,30 @@
       } catch (e) {
         record({ planes: n, status: "failed: " + e.message.slice(0, 80) });
         if (/memory|too big|alloc/i.test(e.message)) remember({ fail: Math.round(stackMb(n)) });
+        break;
+      }
+    }
+    store.del(KEYS.run);
+    setTestBusy(false);
+    summary();
+  });
+  $("silladder").addEventListener("click", async () => {
+    if (!ready || busy) return;
+    setTestBusy(true);
+    try { await freshEngine(); setTestBusy(true); engineDirty = true; } catch (e) { setTestBusy(false); return notice("Could not restart PyOPIA: " + e.message); }
+    const rungs = [...document.querySelectorAll("#silrungs input:checked, #silrungs2 input:checked")].map((i) => +i.value).sort((a, b) => a - b);
+    const { s } = readSettings();
+    for (const n of rungs) {
+      store.set(KEYS.run, { silcam: true, window: n, t: Date.now() });      // still here after a restart means this size did not finish
+      const row = addSilRow({ window: n, status: "running" });
+      const record = (rec) => { results.push(rec); store.set(KEYS.res, results); row.remove(); addSilRow(rec); };
+      try {
+        const r = await call({ type: "silcam_test", width: SIL.w, height: SIL.h, window: n, settings: s }), x = r.result;
+        remember({ ok: r.heap });
+        record({ kind: "silcam", window: n, heap: r.heap, seconds: x.seconds, particles: x.particles, w: SIL.w, h: SIL.h, status: "ok" });
+      } catch (e) {
+        record({ kind: "silcam", window: n, status: "failed: " + e.message.slice(0, 80) });
+        if (/memory|too big|alloc/i.test(e.message)) remember({ fail: silcamMb({ background: { mode: "accurate", window: n } }) });
         break;
       }
     }
@@ -1075,7 +1200,8 @@
     if (init && init.download_mb) L.push(`Download: ${init.download_mb} MB in ${init.download_s} s` + earlier);
     if (init && init.versions) L.push(`PyOPIA ${pyopiaVersion(init.versions)}; ${libraries(init.versions)}`);
     if (init) L.push(`Load: Pyodide ${init.pyodide}; runtime ${init.runtime_s} s, packages ${init.packages_s} s, PyOPIA ${init.pyopia_s} s; total ${init.total_s} s; heap ${init.heap_mb} MB`);
-    for (const r of results) L.push(`${r.planes} planes: ${r.status}` + (r.status === "ok" ? `; stack ${r.stack_mb} MB, heap ${r.heap} MB, ${r.per_plane_ms} ms/plane, focus ${r.t_focus} s, total ${r.total_s} s, ${r.particles} particles; input sum ${r.imc_sum != null ? r.imc_sum.toPrecision(12) : "?"}, stack sum ${r.stack_sum != null ? r.stack_sum.toPrecision(12) : "?"}` : ""));
+    for (const r of results.filter((x) => x.kind === "silcam")) L.push(`SilCam, ${r.window} background files${r.w ? ` (${r.w} x ${r.h})` : ""}: ${r.status}` + (r.status === "ok" ? `; heap ${r.heap} MB, ${r.seconds} s, ${r.particles} particles` : ""));
+    for (const r of results.filter((x) => x.kind !== "silcam")) L.push(`${r.planes} planes: ${r.status}` + (r.status === "ok" ? `; stack ${r.stack_mb} MB, heap ${r.heap} MB, ${r.per_plane_ms} ms/plane, focus ${r.t_focus} s, total ${r.total_s} s, ${r.particles} particles; input sum ${r.imc_sum != null ? r.imc_sum.toPrecision(12) : "?"}, stack sum ${r.stack_sum != null ? r.stack_sum.toPrecision(12) : "?"}` : ""));
     $("summary").value = L.join("\n");
   }
   $("copy").addEventListener("click", async () => {
@@ -1089,12 +1215,12 @@
   init = store.get(KEYS.init);
   if (saved && saved.length) { results = saved; redrawLadder(); }
   if (prev) {
-    results.push({ planes: prev.planes, status: "did not finish" });
+    results.push(prev.silcam ? { kind: "silcam", window: prev.window, status: "did not finish" } : { planes: prev.planes, status: "did not finish" });
     store.set(KEYS.res, results);
     store.del(KEYS.run);
-    remember({ fail: Math.round(stackMb(prev.planes)) });
+    remember({ fail: prev.silcam ? silcamMb({ background: { mode: "accurate", window: prev.window } }) : Math.round(stackMb(prev.planes)) });
     redrawLadder();
-    notice(`The page restarted while reconstructing ${prev.planes} planes. That usually means the browser ran out of memory at that size. It may also mean the tab was closed or the screen locked mid-run.`);
+    notice(`The page restarted while ${prev.silcam ? `testing a background of ${prev.window} SilCam images` : `reconstructing ${prev.planes} planes`}. That usually means the browser ran out of memory at that size. It may also mean the tab was closed or the screen locked mid-run.`);
   }
   if (prevBatch) {
     store.del(KEYS.batch);
@@ -1102,6 +1228,7 @@
     notice(`The page restarted while processing ${prevBatch.silcam ? "SilCam images" : `files with ${prevBatch.planes} depth planes`}. That usually means the browser ran out of memory. Try ${prevBatch.silcam ? "a smaller background window" : "fewer planes (a larger step or a shallower volume)"}. Results up to the last autosave are offered at the top of the page.`);
   }
   setReady(false);
+  showTestSize();
   showDevice();
   summary();
   onFilesChanged();

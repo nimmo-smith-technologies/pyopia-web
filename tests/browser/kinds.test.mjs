@@ -16,13 +16,13 @@ async function open(fixture, query = "") {
   const site = await serve(undefined, path.join(FIXTURES, fixture));
   servers.push(site);
   const p = await openPage(browser, site.url + query);
-  await p.page.waitForFunction(() => document.querySelectorAll("#profilebtns button").length > 0 || !document.getElementById("profilemsg").hidden);
+  await p.page.waitForFunction(() => !document.getElementById("useexample").disabled || !document.getElementById("profilemsg").hidden);
   const state = await p.page.evaluate(() => ({
     selectorHidden: document.getElementById("set-instrument-kind").closest("label").hidden,
     kind: document.getElementById("set-instrument-kind").value,
     accept: document.getElementById("picker").accept,
     classHidden: document.getElementById("classbox").hidden,
-    buttons: [...document.querySelectorAll("#profilebtns button")].map((b) => b.textContent),
+    exampleEnabled: !document.getElementById("useexample").disabled,
     message: document.getElementById("profilemsg").hidden ? "" : document.getElementById("profilemsg").textContent,
     visible: document.body.innerText,
   }));
@@ -35,7 +35,7 @@ test("a hologram-only page has no choice of images, takes only hologram files an
   assert.equal(state.kind, "holo");
   assert.equal(state.accept, ".pgm,.tif,.tiff,.png,.zip");
   assert.equal(state.classHidden, true);
-  assert.deepEqual(state.buttons, ["PyOPIA sample data"]);
+  assert.equal(state.exampleEnabled, true);
   assert.equal(state.message, "");
   assert.doesNotMatch(state.visible, /silcam/i);
   assertClean(p);
@@ -43,7 +43,7 @@ test("a hologram-only page has no choice of images, takes only hologram files an
 
 test("a hologram-only page refuses a profile for other images, and the choice stays hidden", { timeout: 60000 }, async () => {
   const { p, state } = await open("kinds-holo", "?profile=profiles/silcam.json");
-  assert.deepEqual(state.buttons, ["PyOPIA sample data"]);
+  assert.equal(state.exampleEnabled, true);
   assert.match(state.message, /silcam\.json: is for other images than this page offers/);
   assert.equal(state.selectorHidden, true);
   assert.equal(state.kind, "holo");

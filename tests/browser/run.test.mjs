@@ -173,8 +173,8 @@ test("an instrument profile sets the settings and finds the recording time in th
   const files = frames().slice(0, 6).map((from, i) => ({ name: `frame_20260105T12000${i}_250ms.pgm`, mimeType: "application/octet-stream", buffer: fs.readFileSync(from) }));
   await page.setInputFiles("#picker", files);
   await page.waitForFunction(() => /^6 frames/.test(document.getElementById("localinfo").textContent));
-  await page.evaluate(() => { document.getElementById("settings").open = true; });      // the profile buttons are in Settings
-  await page.click("#profilebtns button:has-text('Test instrument')");           // the profile's settings are applied, and the depth step with them
+  await page.evaluate(() => { document.getElementById("settings").open = true; });      // the example settings button is in Settings
+  await page.click("#useexample");           // the profile's settings are applied, and the depth step with them
   assert.equal(await page.evaluate(() => document.getElementById("set-depth-step_z").value), "10");
   assert.match(await text(page, "#presetnote"), /used by the browser tests/);
   await setSettings(page, { "background.mode": "pass", "background.window": 1 });

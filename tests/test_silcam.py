@@ -234,3 +234,25 @@ def test_a_resumed_silcam_run_gives_what_an_uninterrupted_run_gives(tmp_path):
     sr, fr = second.finish()
     assert fr['particles.csv'] == fw['particles.csv'] and fr['size_distribution.csv'] == fw['size_distribution.csv']
     assert sorted(k for k in fr if k.startswith('rois/')) == sorted(k for k in fw if k.startswith('rois/'))
+
+
+def test_without_a_background_every_file_is_analysed_and_the_step_is_pyopias_own_none(tmp_path):
+    settings = {**SETTINGS, 'background': {'mode': 'none', 'window': 5, 'divide': True}}
+    assert pyopia_web.pipeline_settings(settings, '/w')['steps']['correctbackground'] == {'pipeline_class': 'pyopia.background.CorrectBackgroundNone'}
+    holo = pyopia_web.pipeline_settings({
+        **settings, 'instrument': {'kind': 'holo'}, 'optics': {'pixel_um': 4.4, 'wavelength_nm': 658, 'n': 1.33, 'offset_mm': 27},
+        'depth': {'min_z': 0, 'max_z': 10, 'step_z': 5}, 'recon': {'stack_clean': 0.02, 'filter_option': 2},
+        'focus': {'summary': 'max_map', 'threshold': 0.97, 'function': 'find_focus_imax', 'merge_radius': 2, 'increase_dof': False}}, '/w')
+    assert holo['steps']['correctbackground'] == {'pipeline_class': 'pyopia.background.CorrectBackgroundNone'}
+    a = pyopia_web.Analysis(settings, str(tmp_path / 'w'))
+    rows = [a.run_file(f'D20220608T18423{i}.000000.silc', picture(i, blobs_for(i))) for i in range(2)]
+    assert [r['status'] for r in rows] == ['processed', 'processed']
+    summary, _ = a.finish()
+    assert summary['used_for_background'] == 0 and summary['processed'] == 2
+
+
+def test_the_size_of_an_image_is_read_from_its_header():
+    assert pyopia_web.image_size(npy_bytes(np.zeros((20, 30, 3), np.uint8)), 'D20220608T184237.407722.silc', 'silcam') == [30, 20]      # width, height
+    assert pyopia_web.image_size(b'P5\n5 4 255\n' + bytes(20), 'D20260105T120000.pgm', 'holo') == [5, 4]
+    assert pyopia_web.image_size(b'not an image', 'D20260105T120000.pgm', 'holo') is None
+    assert pyopia_web.image_size(b'x', 'D20220608T184237.407722.silc', 'silcam') is None

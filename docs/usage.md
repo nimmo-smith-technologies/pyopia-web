@@ -52,7 +52,7 @@ releases, such as 2.19.0, which had known problems that later releases fixed. Sa
 
 ## SilCam images
 
-Choose "SilCam images" under Images from in Settings (or press the SilCam profile button). The page then takes `.silc`, `.bsilc` and
+Choose SilCam files under Files (the page recognises them, and "Images from" in the Instrument section of Files can override that). The page then takes `.silc`, `.bsilc` and
 `.bmp` files, or zips of them, and shows the settings that apply to them: pixel size, the path length of the sample volume, the
 segmentation threshold, and the background. The settings and the steps are PyOPIA's own for these images (`pyopia.instrument.silcam.generate_config`),
 and a run gave the same particles as PyOPIA's own pipeline at the same library versions (101 particles in five images of PyOPIA's example set).
@@ -97,7 +97,7 @@ With one kind, for example `{ "instruments": ["sample.json"], "kinds": ["holo"],
 the other kind is refused with a message. With two kinds, an empty list or only unknown names, the choice stays as it is, and the
 last two are reported on the page. Without `"kinds"` nothing changes.
 
-**Instrument profile.** Defaults for one data source, shown as one button each in Settings. It can also say how the recording
+**Instrument profile.** Defaults for one data source, offered through one "Use example settings" button in Settings, which applies the profile for the kind of images chosen (a profile named in the address takes precedence). It can also say how the recording
 time is written in file names. The profile name is saved with each result, with a flag if the values were changed afterwards.
 
 ```json

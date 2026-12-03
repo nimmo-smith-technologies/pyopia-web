@@ -102,6 +102,17 @@ def suffixes_for(kind):
     return SILCAM_SUFFIXES if kind == 'silcam' else IMAGE_SUFFIXES
 
 
+def background_step(b, mode, window, image_source):
+    """The background correction step: none at all (the image goes on as it is), or PyOPIA's own with a moving or a static background."""
+    if b['mode'] == 'none':
+        return {'pipeline_class': 'pyopia.background.CorrectBackgroundNone'}
+    step = {'pipeline_class': 'pyopia.background.CorrectBackgroundAccurate', 'bgshift_function': mode, 'average_window': int(window),
+            'divide_bg': bool(b['divide'])}
+    if image_source:
+        step['image_source'] = image_source
+    return step
+
+
 def pipeline_settings(s, workdir, classifier=False):
     """PyOPIA pipeline settings (the dict PyOPIA reads from a TOML file) for the page's settings `s`."""
     if kind_of(s) == 'silcam':
@@ -115,8 +126,7 @@ def pipeline_settings(s, workdir, classifier=False):
             'initial': {'pipeline_class': 'pyopia.instrument.holo.Initial', 'wavelength': float(o['wavelength_nm']), 'n': float(o['n']),
                         'offset': float(o['offset_mm']), 'minZ': float(d['min_z']), 'maxZ': float(d['max_z']), 'stepZ': float(d['step_z'])},
             'load': {'pipeline_class': 'pyopia_web.Load'},
-            'correctbackground': {'pipeline_class': 'pyopia.background.CorrectBackgroundAccurate', 'bgshift_function': mode,
-                                  'average_window': int(window), 'divide_bg': bool(b['divide'])},
+            'correctbackground': background_step(b, mode, window, None),
             'reconstruct': {'pipeline_class': 'pyopia.instrument.holo.Reconstruct', 'stack_clean': float(r['stack_clean']),
                             'forward_filter_option': r['filter_option'], 'inverse_output_option': 0,
                             'dtype': r.get('dtype', 'float32')},
@@ -143,8 +153,7 @@ def silcam_settings(s, workdir, classifier):
         steps['classifier'] = {'pipeline_class': 'pyopia_web_classify.Classifier', 'model_path': workdir + '/model.keras'}
     steps.update({
         'load': {'pipeline_class': 'pyopia_web.SilcamLoad'},
-        'correctbackground': {'pipeline_class': 'pyopia.background.CorrectBackgroundAccurate', 'average_window': int(window), 'bgshift_function': mode,
-                              'image_source': 'imraw', 'divide_bg': bool(b['divide'])},
+        'correctbackground': background_step(b, mode, window, 'imraw'),
         'imageprep': {'pipeline_class': 'pyopia.instrument.silcam.ImagePrep', 'image_level': 'im_corrected'},
         'segmentation': {'pipeline_class': 'pyopia.process.Segment', 'threshold': float(g['threshold']), 'minimum_area': int(g['min_area']),
                          'segment_source': 'im_minimum', 'segmentation_method': 'fast'},
@@ -343,6 +352,19 @@ def check_silcam(data, name):
     if not (16 <= height and 16 <= width and height * width <= MAX_PIXELS):
         raise ValueError(f"the image is {width} x {height} pixels, which is outside what this page reads "
                          f"(at least 16 x 16, at most {MAX_PIXELS // 10 ** 6} million pixels).")
+    return width, height
+
+
+def image_size(data, name, kind='holo'):
+    """[width, height] of an image from its header, or None if it cannot be read, so the page can size its estimates to the images chosen."""
+    try:
+        if kind == 'silcam':
+            return list(check_silcam(data, name))
+        from PIL import Image
+        width, height = Image.open(io.BytesIO(data)).size
+        return [int(width), int(height)]
+    except Exception:
+        return None
 
 
 def read_silcam(data, name):
@@ -404,7 +426,7 @@ class Analysis:
         self.pipe = pyopia.pipeline.Pipeline(pipeline_settings(settings, workdir, bool(self.labels)))
         self.bg_all = settings['background']['mode'] == 'all'
         # the files that only build the background and give no results: none when it is made from all the files
-        self.n_bg = 0 if self.bg_all else int(settings['background']['window'])
+        self.n_bg = 0 if self.bg_all or settings['background']['mode'] == 'none' else int(settings['background']['window'])
         self.rows = []          # one entry per file
         self.parts = []         # particle tables, one per analysed file
         self.images = {}        # file index -> PNG bytes of the focused image

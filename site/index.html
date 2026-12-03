@@ -30,6 +30,18 @@
     <button type="button" id="themebtn" class="secondary">Dark theme</button>
     <a class="repo" href="https://github.com/nimmo-smith-technologies/pyopia-web">Source code on GitHub</a>
   </div>
+  <details class="card" id="exampledata">
+      <summary><h2>Example data</h2></summary>
+      <div data-kind="holo">
+        <h3>Holograms</h3>
+        <p>PyOPIA's sample holograms: download <code>holo_test_data_01.zip</code> from the <a href="https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0" rel="noopener">PyOPIA sample-data release</a> and choose it under Files.</p>
+      </div>
+      <div data-kind="silcam">
+        <h3>SilCam images</h3>
+        <p>PyOPIA's ten example images: download <code>pyopia-example-images-10.zip</code> (70 MB) from <a href="https://pysilcam.blob.core.windows.net/test-data/pyopia-example-images-10.zip" rel="noopener">PyOPIA's example data</a> and choose it under Files. Its default classifier, <a href="https://pysilcam.blob.core.windows.net/test-data/pyopia-default-classifier-20250409.keras" rel="noopener"><code>pyopia-default-classifier-20250409.keras</code></a> (2.5 MB), can be chosen under Settings.</p>
+      </div>
+      <p class="muted">After choosing example files, press Use example settings in the Settings card.</p>
+    </details>
 </header>
 <main>
   <p id="notice" class="notice" role="status" hidden></p>
@@ -55,49 +67,14 @@
   </section>
 
 
+
   <div id="gated" inert>
-  <details class="card" id="settings">
-    <summary><h2>Settings</h2> <span class="muted" id="setsummary"></span></summary>
-    <div class="row top10" id="profilebtns"></div>
-    <p class="muted" id="presetnote"></p>
-    <p class="muted" id="profilemsg" role="status" hidden></p>
-    <div id="fields"></div>
-    <div id="classbox" class="top10" hidden>
-      <p class="muted">Optional: classify the particles with a PyOPIA classifier model (a <code>.keras</code> file). The file is read here, checked and used as data; nothing in it is run.</p>
-      <div class="row"><button type="button" id="modelpick" class="secondary">Choose classifier model…</button><input type="file" id="modelfile" accept=".keras" hidden><button type="button" id="modelclear" class="secondary" hidden>Remove</button></div>
-      <p class="muted" id="modelinfo" role="status"></p>
-    </div>
-    <p id="derived" class="muted" role="status"></p>
-
-    <details class="sub" id="memtest">
-      <summary>Memory test</summary>
-      <p>Reconstructs a synthetic hologram (1600 × 1200 pixels) with more and more depth planes, finds the particles, and records the time and the memory used.
-         If the browser runs out of memory the page restarts, and when it comes back it tells you which size failed.</p>
-      <div class="row" id="rungs">
-        <label><input type="checkbox" value="11" checked> 11</label>
-        <label><input type="checkbox" value="21" checked> 21</label>
-        <label><input type="checkbox" value="41" checked> 41</label>
-        <span class="muted">planes</span>
-      </div>
-      <div class="row" id="rungs2">
-        <label><input type="checkbox" value="51"> 51</label>
-        <label><input type="checkbox" value="101"> 101</label>
-        <span class="muted">more planes: these use a lot of memory, and the page may restart where the browser runs out</span>
-      </div>
-      <div class="row"><button type="button" id="ladder" disabled>Run the test</button><button type="button" id="clearres" class="secondary">Clear results</button></div>
-      <p class="muted" id="devmem" role="status" hidden></p>
-      <div class="scroll"><table id="ladtab" hidden><thead><tr><th>Planes</th><th>Stack</th><th>Heap</th><th>Per plane</th><th>Focus</th><th>Total</th><th>Particles</th><th>Result</th></tr></thead><tbody></tbody></table></div>
-      <p class="muted">A plain-text summary of this browser and the runs above.</p>
-      <div class="row"><button type="button" id="copy" class="secondary">Copy</button></div>
-      <textarea id="summary" readonly aria-label="Summary of results"></textarea>
-    </details>
-  </details>
-
-  <section class="card" aria-labelledby="h-files">
+  <section class="card" id="filescard" aria-labelledby="h-files">
     <h2 id="h-files">Files</h2>
+    <div id="instrumenthost"></div>
     <div id="localbox" class="bottom10">
       <div class="row"><button type="button" id="pick" class="secondary">Choose files…</button><button type="button" id="pickdir" class="secondary">Choose a folder…</button><input type="file" id="picker" multiple accept=".pgm,.tif,.tiff,.png,.zip" hidden><input type="file" id="dirpicker" webkitdirectory hidden></div>
-      <p class="muted" id="localinfo">Choose hologram images (PGM, TIFF or PNG), or zip files of them. The files are read here and go nowhere else. PyOPIA's sample holograms: download <code>holo_test_data_01.zip</code> from the <a href="https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0" rel="noopener">PyOPIA sample-data release</a> and choose it here.</p>
+      <p class="muted" id="localinfo">Choose hologram images (PGM, TIFF or PNG), a folder of them, or zip files. The files are read here and go nowhere else.</p>
     </div>
     <div class="fields">
       <label class="field"><span>From file</span><input type="number" id="from" min="1" step="1" value="1"></label>
@@ -105,6 +82,68 @@
     </div>
     <p class="muted top10" id="filesinfo"></p>
   </section>
+
+  <details class="card" id="memtest">
+    <summary><h2>Memory test</h2> <span class="muted" id="memsummary"></span></summary>
+    <p class="top10">Finds out how much your browser can do before the Settings are used. Each part runs on synthetic images the size of the ones you chose (<span id="testsize"></span>), and records the time and the memory used.
+       If the browser runs out of memory the page restarts, and when it comes back it tells you which size failed. The results are used to flag the Settings below.</p>
+    <div id="memholo">
+    <h3>Holograms</h3>
+    <p class="muted">Reconstructs a synthetic hologram with more and more depth planes and finds the particles.</p>
+    <div class="row" id="rungs">
+      <label><input type="checkbox" value="11" checked> 11</label>
+      <label><input type="checkbox" value="21" checked> 21</label>
+      <label><input type="checkbox" value="41" checked> 41</label>
+      <span class="muted">planes</span>
+    </div>
+    <div class="row" id="rungs2">
+      <label><input type="checkbox" value="51"> 51</label>
+      <label><input type="checkbox" value="101"> 101</label>
+      <span class="muted">more planes: these use a lot of memory, and the page may restart where the browser runs out</span>
+    </div>
+    <div class="row"><button type="button" id="ladder" disabled>Run the hologram test</button></div>
+    <div class="scroll"><table id="ladtab" hidden><thead><tr><th>Planes</th><th>Stack</th><th>Heap</th><th>Per plane</th><th>Focus</th><th>Total</th><th>Particles</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div id="memsil">
+    <h3>SilCam images</h3>
+    <p class="muted">Builds a moving-average background from a synthetic image repeated, then segments one more, with more and more files in the background.</p>
+    <div class="row" id="silrungs">
+      <label><input type="checkbox" value="1" checked> 1</label>
+      <label><input type="checkbox" value="2" checked> 2</label>
+      <label><input type="checkbox" value="5" checked> 5</label>
+      <span class="muted">files in the background</span>
+    </div>
+    <div class="row" id="silrungs2">
+      <label><input type="checkbox" value="10"> 10</label>
+      <span class="muted">more files: this uses a lot of memory, and the page may restart where the browser runs out</span>
+    </div>
+    <div class="row"><button type="button" id="silladder" disabled>Run the SilCam test</button></div>
+    <div class="scroll"><table id="siltab" hidden><thead><tr><th>Files</th><th>Heap</th><th>Time</th><th>Particles</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <p class="muted" id="testnote" role="status"></p>
+    <div class="row top10"><button type="button" id="clearres" class="secondary">Clear results</button></div>
+    <p class="muted" id="devmem" role="status" hidden></p>
+    <p class="muted">Heap is the most memory the engine has held since it was loaded, which never goes down, so a test after an earlier one or after a run restarts PyOPIA first and reads the chosen files again.</p>
+    <p class="muted">A plain-text summary of this browser and the runs above.</p>
+    <div class="row"><button type="button" id="copy" class="secondary">Copy</button></div>
+    <textarea id="summary" readonly aria-label="Summary of results"></textarea>
+  </details>
+
+  <details class="card" id="settings">
+    <summary><h2>Settings</h2> <span class="muted" id="setsummary"></span></summary>
+    <div id="examples" class="top10">
+      <div class="row"><button type="button" id="useexample" class="secondary" disabled>Use example settings</button></div>
+      <p class="muted" id="presetnote"></p>
+      <p class="muted" id="profilemsg" role="status" hidden></p>
+    </div>
+    <div id="fields"></div>
+    <div id="classbox" class="top10" hidden>
+      <p class="muted">Optional: classify the particles with a PyOPIA classifier model (a <code>.keras</code> file). The file is read here, checked and used as data; nothing in it is run.</p>
+      <div class="row"><button type="button" id="modelpick" class="secondary">Choose classifier model…</button><input type="file" id="modelfile" accept=".keras" hidden><button type="button" id="modelclear" class="secondary" hidden>Remove</button></div>
+      <p class="muted" id="modelinfo" role="status"></p>
+    </div>
+    <p id="derived" class="muted" role="status"></p>
+  </details>
 
   <section class="card" aria-labelledby="h-proc">
     <h2 id="h-proc">Process</h2>

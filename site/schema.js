@@ -41,7 +41,7 @@
       ["segment.min_area", "Smallest particle", "px", "number", 1, 10000, 1, 12],
     ]],
     ["Background", [
-      ["background.mode", "Method", "", "select", null, null, null, "accurate", [["accurate", "moving average"], ["fast", "moving average (fast)"], ["pass", "static, from the first files"], ["all", "static, from all the files"]]],
+      ["background.mode", "Method", "", "select", null, null, null, "accurate", [["accurate", "moving average"], ["fast", "moving average (fast)"], ["pass", "static, from the first files"], ["all", "static, from all the files"], ["none", "none (no correction)"]]],
       ["background.window", "Files in the background", "", "number", 1, 200, 1, 5],
       ["background.divide", "Divide by the background", "", "check", null, null, null, false, null, { defs: { silcam: true } }],
     ]],

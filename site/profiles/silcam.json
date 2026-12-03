@@ -1,7 +1,7 @@
 {
   "kind": "instrument",
   "id": "silcam-sample",
-  "label": "PyOPIA SilCam example images",
+  "label": "PyOPIA SilCam data",
   "note": "PyOPIA's own SilCam settings (28 µm pixels, 40 mm path, threshold 0.85, a moving average background of 5 files). That needs about 2.6 GB of memory for images like its examples; a smaller window, or a background from all the files, needs less.",
   "settings": {
     "instrument.kind": "silcam",
