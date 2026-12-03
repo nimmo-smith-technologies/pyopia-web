@@ -294,7 +294,7 @@
     if (b.title) { document.title = b.title; $("brandtitle").textContent = b.title; }
     if (b.logo) {
       const img = $("brandlogo");
-      img.onerror = () => { img.hidden = true; };
+      img.onerror = () => { img.onerror = null; img.alt = ""; img.src = "logo.svg"; };       // a logo that cannot be loaded gives way to the default one
       img.alt = b.title || "";
       img.src = b.logo;
       img.hidden = false;

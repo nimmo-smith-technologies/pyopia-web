@@ -21,13 +21,14 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header.top, main, footer { max-width: 760px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
-header.top { padding-top: 12px; }
+header.top { padding-top: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+header.top .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 header.top .repo { display: inline-block; padding: 8px 14px; border: 1px solid var(--heading); border-radius: 8px; color: var(--heading);
   font-weight: 700; text-decoration: none; background: var(--card); }
 header.top .repo:hover { background: var(--line); }
 header.top .repo:focus-visible, a:focus-visible { outline: 3px solid var(--heading); outline-offset: 2px; }
-.logo { display: block; max-width: 100%; max-height: 56px; width: auto; height: auto; margin: 12px 0 0; }
-h1 { margin: 12px 0 0; font-size: 1.6rem; }
+.logo { display: block; flex: none; height: 48px; width: auto; max-width: 40vw; object-fit: contain; }
+h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; }
 header.top p { margin: 0; }
 a { color: var(--heading); }
 main { padding-top: 8px; padding-bottom: 8px; }

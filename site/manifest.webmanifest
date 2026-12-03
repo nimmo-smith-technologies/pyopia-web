@@ -1,0 +1,14 @@
+{
+  "name": "pyopia-web",
+  "short_name": "pyopia-web",
+  "description": "PyOPIA in your browser",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#264653",
+  "theme_color": "#264653",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
