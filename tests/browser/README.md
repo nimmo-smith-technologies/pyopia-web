@@ -4,7 +4,7 @@ These run the built site in Chromium and compare what a user gets with a native 
 versions. They need Python 3.14, Node 22, about 1 GB of disk and a few minutes.
 
 ```
-python -m pip install -r requirements-golden.txt && python -m pip install --no-deps --ignore-requires-python pyopia-nst==2.20.0.2
+python -m pip install -r requirements-golden.txt && python -m pip install --no-deps --ignore-requires-python "$(python tools/engine_requirement.py)"
 python tools/build.py                           # writes dist/
 python tools/prepare_test_data.py testdata      # sample holograms, test inputs and the native (golden) results
 npm install && npx playwright install chromium

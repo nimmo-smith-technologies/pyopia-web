@@ -94,3 +94,12 @@ def test_the_engine_pin_is_compared_with_the_releases_checksum_file():
     assert check_engine_pin.problem(engine, good.replace('ab', 'ef', 1)) is not None
     assert 'does not list' in check_engine_pin.problem(engine, f"{'ab' * 32}  other.whl\n")
     assert check_engine_pin.problem(engine, f"{'ab' * 32} *pkg-1.0-py3-none-any.whl\n") is None
+
+
+def test_the_engine_is_installed_from_its_release_and_every_place_that_names_it_agrees():
+    import engine_requirement
+    wanted = engine_requirement.requirement()
+    assert wanted == f"pyopia-nst @ {PINS['engine']['url']}#sha256={PINS['engine']['sha256']}"
+    assert (ROOT / 'requirements-test.txt').read_text().strip() == wanted
+    for name in ('browser-tests.yml', 'release.yml'):
+        assert 'tools/engine_requirement.py' in (ROOT / '.github' / 'workflows' / name).read_text()

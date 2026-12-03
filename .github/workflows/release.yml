@@ -61,7 +61,7 @@ jobs:
       - name: Python packages, at the versions of the page's engine, for the golden results
         run: |
           python -m pip install -r requirements-golden.txt
-          python -m pip install --no-deps --ignore-requires-python "pyopia-nst==$(python -c "import json; print(json.load(open('tools/bundle.json'))['engine']['version'])")"
+          python -m pip install --no-deps --ignore-requires-python "$(python tools/engine_requirement.py)"
       - name: Build the site (every download is checked against tools/bundle.json)
         run: python tools/build.py --version "$VERSION"
       - run: npm ci
