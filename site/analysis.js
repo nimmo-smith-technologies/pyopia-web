@@ -59,7 +59,7 @@
   $("browserinfo").textContent = `This browser: ${engine()}, ${browserInfo()}.`;
 
   // ---- settings -------------------------------------------------------------------------------------------------------
-  const { SCHEMA, fields, defaultFor } = window.pyopiaSchema;
+  const { SCHEMA, fields, defaultFor, docsFor } = window.pyopiaSchema;
   const inputs = {}, labels = {}, groupBoxes = [];
   const P = window.pyopiaProfiles;
   let activeProfile = null;         // the instrument profile whose button was pressed last
@@ -69,6 +69,14 @@
     const host = $("fields");
     for (const [group, list] of SCHEMA) {
       const fs = el("fieldset"), lg = el("legend", group), grid = el("div", null, "fields");
+      const doc = docsFor(group);
+      if (doc) {
+        const a = el("a", "docs", "doclink");
+        a.href = doc; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.title = "PyOPIA's documentation for these settings";
+        a.setAttribute("aria-label", `PyOPIA documentation for ${group}`);
+        lg.append(" ", a);
+      }
       fs.append(lg, grid);
       const mine = fields.filter((x) => list.some((l) => l[0] === x.key));
       groupBoxes.push([fs, mine.map((f) => f.key)]);

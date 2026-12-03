@@ -9,7 +9,7 @@
   // extra: {for: the kinds of images the setting applies to (both when absent), defs: the default for a kind where it differs}
   const HOLO = { for: ["holo"] }, SIL = { for: ["silcam"] };
   const SCHEMA = [
-    ["Images", [
+    ["Instrument", [
       ["instrument.kind", "Images from", "", "select", null, null, null, "holo", [["holo", "Holograms"], ["silcam", "SilCam images"]]],
     ]],
     ["Optics", [
@@ -65,6 +65,21 @@
     ]],
   ];
 
+  // Where PyOPIA's own documentation explains a section of settings: a path under DOCS_BASE, to the class that takes them or, where several
+  // classes share a section, to the page it belongs to. Outputs are this page's own and have none.
+  const DOCS_BASE = "https://pyopia.readthedocs.io/en/latest/";
+  const SECTION_DOCS = {
+    "Instrument": "notebooks/toml_config.html#main-components-of-the-config",
+    "Optics": "api.html#pyopia.instrument.holo.Initial",
+    "Depth": "api.html#pyopia.instrument.holo.Initial",
+    "Reconstruction": "api.html#pyopia.instrument.holo.Reconstruct",
+    "Focus": "api.html#pyopia.instrument.holo.Focus",
+    "Segmentation": "api.html#pyopia.process.Segment",
+    "Background": "notebooks/background_correction.html",
+    "About the data (optional)": "_autosummary/pyopia.metadata.html",
+  };
+  const docsFor = (group) => (SECTION_DOCS[group] ? DOCS_BASE + SECTION_DOCS[group] : null);
+
   const fields = [];
   for (const [, list] of SCHEMA) {
     for (const f of list) {
@@ -75,6 +90,6 @@
   // a setting's default for a kind of images
   const defaultFor = (f, kind) => (kind in f.defs ? f.defs[kind] : f.def);
 
-  const api = { SCHEMA, fields, defaultFor };
+  const api = { SCHEMA, fields, defaultFor, docsFor };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.pyopiaSchema = api;
 })(typeof self !== "undefined" ? self : this);

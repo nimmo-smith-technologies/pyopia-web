@@ -101,3 +101,4 @@ button.secondary[aria-pressed="true"] { background: var(--line); border-color: v
 .top10 { margin-top: 10px; }
 .top8 { margin-top: 8px; }
 .bottom10 { margin-bottom: 10px; }
+.doclink { font-size: 0.85em; font-weight: 400; margin-left: 4px; }
