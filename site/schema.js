@@ -60,6 +60,8 @@
       ["metadata.creator_url", "Creator web address", "", "text", null, 200, null, ""],
       ["metadata.institution", "Institution", "", "text", null, 100, null, ""],
       ["metadata.license", "Licence for the results", "", "text", null, 200, null, ""],
+      // not written into the results file: the start of the suggested name when saving, to which the file number range is added
+      ["metadata.output_stem", "Output file name (start of the name when saving)", "", "text", null, 100, null, ""],
     ]],
   ];
 

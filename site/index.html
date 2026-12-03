@@ -84,7 +84,7 @@
   <section class="card" aria-labelledby="h-files">
     <h2 id="h-files">Files</h2>
     <div id="localbox" class="bottom10">
-      <div class="row"><button type="button" id="pick" class="secondary">Choose files…</button><input type="file" id="picker" multiple accept=".pgm,.tif,.tiff,.png,.zip" hidden></div>
+      <div class="row"><button type="button" id="pick" class="secondary">Choose files…</button><button type="button" id="pickdir" class="secondary">Choose a folder…</button><input type="file" id="picker" multiple accept=".pgm,.tif,.tiff,.png,.zip" hidden><input type="file" id="dirpicker" webkitdirectory hidden></div>
       <p class="muted" id="localinfo">Choose hologram images (PGM, TIFF or PNG), or zip files of them. The files are read here and go nowhere else. PyOPIA's sample holograms: download <code>holo_test_data_01.zip</code> from the <a href="https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0" rel="noopener">PyOPIA sample-data release</a> and choose it here.</p>
     </div>
     <div class="fields">
@@ -114,7 +114,6 @@
       <label>X axis <select id="chart-axis"><option value="decades">Decades around the data</option><option value="full">Full size range</option></select></label>
       <button type="button" class="secondary" id="chart-save">Save plot (SVG)</button> <span class="muted" id="chartmsg" role="status"></span></div>
     <div id="chart"></div>
-    <p class="muted" id="chartnote" hidden></p>
     <details class="sub"><summary>Each file</summary><div class="scroll top8"><table id="filetab"><thead><tr><th>#</th><th>File</th><th>Use</th><th>Particles</th><th>Time</th></tr></thead><tbody></tbody></table></div></details>
     <details class="sub" id="focpanel"><summary>Focused image</summary>
       <div class="row top8"><label>File <select id="imgsel"></select></label> <label><input type="checkbox" id="foc-enhance"> Enhance contrast</label></div>

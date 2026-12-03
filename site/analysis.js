@@ -354,11 +354,12 @@
   }
   // ---- files from this device -----------------------------------------------------------------------------------------------
   const imgExt = () => (kindNow() === "silcam" ? /\.(silc|bsilc|bmp)$/i : /\.(pgm|tiff?|png)$/i);
-  async function chooseLocal(fileList) {
+  async function chooseLocal(fileList, inSubfolders = 0) {
     const files = [...fileList], zips = files.filter((f) => /\.zip$/i.test(f.name)), plain = files.filter((f) => imgExt().test(f.name));
+    const left = inSubfolders ? ` ${inSubfolders.toLocaleString()} file${inSubfolders === 1 ? "" : "s"} in subfolders ${inSubfolders === 1 ? "was" : "were"} left out.` : "";
     const info = $("localinfo"), what = kindNow() === "silcam" ? "SilCam (.silc, .bsilc or .bmp) images" : "PGM, TIFF or PNG images";
     if (!ready) { info.textContent = "Load PyOPIA first (the panel at the top)."; return; }
-    if (!zips.length && !plain.length) { info.textContent = `None of those are ${what} or zip files.`; return; }
+    if (!zips.length && !plain.length) { info.textContent = `None of those are ${what} or zip files.` + left; return; }
     info.textContent = "Reading the file list…";
     try {
       const entries = plain.map((f) => ({ name: f.name, size: f.size, file: f }));
@@ -369,12 +370,19 @@
       const mb = entries.reduce((a, e) => a + e.size, 0) / 1e6;
       const skipped = files.length - zips.length - plain.length;
       info.textContent = entries.length
-        ? `${entries.length.toLocaleString()} frames (${mb.toFixed(0)} MB) from ${plain.length} file${plain.length === 1 ? "" : "s"} and ${zips.length} zip${zips.length === 1 ? "" : "s"}; first ${entries[0].name}, last ${entries[entries.length - 1].name}.${skipped ? ` ${skipped} other file${skipped === 1 ? " was" : "s were"} ignored.` : ""}`
-        : `No ${what} were found in those files.`;
+        ? `${entries.length.toLocaleString()} frames (${mb.toFixed(0)} MB) from ${plain.length} file${plain.length === 1 ? "" : "s"} and ${zips.length} zip${zips.length === 1 ? "" : "s"}; first ${entries[0].name}, last ${entries[entries.length - 1].name}.${skipped ? ` ${skipped} other file${skipped === 1 ? " was" : "s were"} ignored.` : ""}${left}`
+        : `No ${what} were found in those files.` + left;
     } catch (e) { info.textContent = "Could not read those files: " + e.message; }
   }
   $("pick").addEventListener("click", () => $("picker").click());
   $("picker").addEventListener("change", () => { chooseLocal($("picker").files); });
+  // a folder: the files directly in it (the browser lists those in subfolders too, and two of them could share a name, so they are left out)
+  $("pickdir").addEventListener("click", () => $("dirpicker").click());
+  $("dirpicker").addEventListener("change", () => {
+    const all = [...$("dirpicker").files], top = all.filter((f) => (f.webkitRelativePath.match(/\//g) || []).length === 1);
+    $("dirpicker").value = "";                         // so the same folder can be chosen again
+    chooseLocal(top, all.length - top.length);
+  });
   $("localbox").addEventListener("dragover", (e) => e.preventDefault());
   $("localbox").addEventListener("drop", (e) => { e.preventDefault(); chooseLocal(e.dataTransfer.files); });
   $("from").addEventListener("input", filesInfo);
@@ -423,7 +431,9 @@
     $("recovered").hidden = false;
     $("recresume").hidden = stored.complete || !stored.state;
   }
-  const outputBase = (r) => `pyopia-web-${r.a}-${r.b}`;
+  // the suggested name of a saved file: the stem typed under About the data (pyopia-web if blank) and the range of files, read when saving
+  const fileStem = () => (inputs["metadata.output_stem"].value.replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, "").trim().replace(/[. ]+$/, "").slice(0, 100)) || "pyopia-web";
+  const outputBase = (r) => `${fileStem()}-${r.a}-${r.b}`;
   $("recshow").addEventListener("click", () => {
     if (!stored) return;
     showResults({ summary: stored.summary, zip: stored.zip, particles: stored.particles, sizes: stored.sizes },
@@ -756,7 +766,7 @@
     $("focpanel").hidden = silcam;                     // SilCam images have no focused image
     if (sel.options.length && $("focpanel").open) showImage();
     outputs = {
-      base: outputBase(meta.range),
+      range: meta.range,
       zip: new Blob([fin.zip], { type: "application/zip" }),
       particles: new Blob([fin.particles], { type: "text/csv" }),
       sizes: new Blob([fin.sizes], { type: "text/csv" }),
@@ -778,18 +788,17 @@
   const decade = (e) => (e >= -3 && e <= 5 ? String(Math.pow(10, e)) : `1e${e}`);
   function drawChart(sc) { chartData = sc; renderChart(); }
   function renderChart() {
-    const host = $("chart"), note = $("chartnote");
+    const host = $("chart");
     host.replaceChildren();
-    note.hidden = true;
     $("chart-axis").value = axisMode;
     $("chart-save").disabled = !chartData;
     if (!chartData) return;
     if (!chartData.count.some((c) => c > 0)) { host.append(el("p", "No particles were found.", "muted")); return; }
-    drawLogLog(chartData, host, note);
+    drawLogLog(chartData, host);
   }
   // the edges of PyOPIA's size classes; a results record from before they were kept gets them from PyOPIA's own proportions
   const classEdges = (sc) => sc.edges_um || [...sc.mid_um.map((m) => m * 0.91), sc.mid_um[sc.mid_um.length - 1] * 0.91 * (sc.mid_um[1] / sc.mid_um[0])];
-  function drawLogLog(sc, host, note) {
+  function drawLogLog(sc, host) {
     const pts = sc.mid_um.map((x, i) => ({ x, y: sc.per_um_per_litre[i], i })).filter((p) => p.x > 0 && p.y > 0 && Number.isFinite(p.y));
     const edges = classEdges(sc);
     const span = (vals) => {          // whole decades around the values, at least one decade wide
@@ -828,10 +837,6 @@
     add("text", { x: L + (VW - L - R) / 2, y: VH - 4, "text-anchor": "middle" }, "particle size (µm, equivalent diameter)");
     add("text", { x: 9, y: T + (VH - B - T) / 2, "text-anchor": "middle", transform: `rotate(-90 9 ${T + (VH - B - T) / 2})` }, "per µm per litre");
     host.append(svg);
-    if (sc.count.slice(pts[0].i, pts[pts.length - 1].i + 1).some((c) => c === 0)) {
-      note.textContent = "Size classes with no particles are left out, because a log axis cannot show zero.";
-      note.hidden = false;
-    }
   }
   // the plot as a stand-alone SVG on a white page, with plain colours instead of the page's theme
   function plotSvg() {
@@ -857,7 +862,7 @@
   }
   $("chart-save").addEventListener("click", () => {
     const svg = plotSvg();
-    if (svg) saveFile(`${(outputs && outputs.base) || "pyopia-web"}-size-distribution.svg`, new Blob([svg], { type: "image/svg+xml" }), $("chartmsg"));
+    if (svg) saveFile(`${outputs ? outputBase(outputs.range) : fileStem()}-size-distribution.svg`, new Blob([svg], { type: "image/svg+xml" }), $("chartmsg"));
   });
   $("chart-axis").addEventListener("change", () => { axisMode = $("chart-axis").value === "full" ? "full" : "decades"; local.set(AXIS_KEY, axisMode); renderChart(); });
   // ---- the classifier model, chosen on the page and kept in memory: it goes to the engine at the start of a run and is saved with a saved run -----
@@ -943,7 +948,7 @@
         `, at the camera's own pixel size (scale bar ${bar}). Particles that do not fit are left out. Placement is random but fixed, so the same results give the same montage.`;
     } catch (e) { resetMontage(true, e.message.startsWith("Load PyOPIA") || e.message.startsWith("Wait") ? e.message : "Could not make the montage: " + e.message); } finally { btn.disabled = false; }
   });
-  $("mont-save").addEventListener("click", () => montageBlob && saveFile(`${(outputs && outputs.base) || "pyopia-web"}-montage.png`, montageBlob, $("montmsg")));
+  $("mont-save").addEventListener("click", () => montageBlob && saveFile(`${outputs ? outputBase(outputs.range) : fileStem()}-montage.png`, montageBlob, $("montmsg")));
   // ---- the focused image of one file, closed until it is opened; saved results take the engine up first, as for a montage -------------
   async function showImage() {
     const i = Number($("imgsel").value);
@@ -964,17 +969,34 @@
   $("imgsel").addEventListener("change", showImage);
 
   // ---- saving ---------------------------------------------------------------------------------------------------------
-  function saveFile(name, blob, where) {
+  // Where the browser can ask where to save (a save dialog opened from the button), it does, with the name suggested; elsewhere the file downloads
+  // under that name, to wherever the browser keeps downloads.
+  const FILE_TYPES = { zip: ["application/zip", "Zip file"], csv: ["text/csv", "Comma-separated values"], svg: ["image/svg+xml", "SVG image"], png: ["image/png", "PNG image"] };
+  async function saveFile(name, blob, where) {
+    const say = (t) => { (where || $("savemsg")).textContent = t; };
+    const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase(), type = FILE_TYPES[ext];
+    if (window.showSaveFilePicker && type) {
+      try {
+        const handle = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: type[1], accept: { [type[0]]: ["." + ext] } }] });
+        const out = await handle.createWritable();
+        await out.write(blob);
+        await out.close();
+        return say(`Saved ${handle.name}.`);
+      } catch (e) {
+        if (e && e.name === "AbortError") return say("Not saved: the save dialog was closed.");
+        // any other failure (a browser that will not open the dialog): download instead
+      }
+    }
     const url = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = url;
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    (where || $("savemsg")).textContent = `Downloaded ${name}.`;
+    say(`Downloaded ${name}.`);
   }
-  $("saveall").addEventListener("click", () => outputs && saveFile(outputs.base + ".zip", outputs.zip));
-  $("savepart").addEventListener("click", () => outputs && saveFile(outputs.base + "-particles.csv", outputs.particles));
-  $("savesize").addEventListener("click", () => outputs && saveFile(outputs.base + "-size-distribution.csv", outputs.sizes));
+  $("saveall").addEventListener("click", () => outputs && saveFile(outputBase(outputs.range) + ".zip", outputs.zip));
+  $("savepart").addEventListener("click", () => outputs && saveFile(outputBase(outputs.range) + "-particles.csv", outputs.particles));
+  $("savesize").addEventListener("click", () => outputs && saveFile(outputBase(outputs.range) + "-size-distribution.csv", outputs.sizes));
 
   // ---- the memory test ------------------------------------------------------------------------------------------------
   let testImageReady = false;

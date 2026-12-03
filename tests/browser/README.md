@@ -20,5 +20,6 @@ npm run test:browser
 | `run.test.mjs` | 12 sample holograms against the native results; a background from all files; PGM, TIFF and PNG inputs; a zip with junk entries and reversed order; a file with no recording time skipped midway; an instrument profile's settings and file name pattern |
 | `resume.test.mjs` | resume after a page reload, and in place after Stop, give exactly the uninterrupted results |
 | `kinds.test.mjs` | `"kinds"` in `profiles/index.json`: a page locked to one kind of images, and what happens with two, an empty list or an unknown kind (no engine needed) |
+| `save.test.mjs` | the montage's Particles and Relative scale boxes by layout; the Save buttons' dialog, suggested names and the output file name; choosing a folder |
 | `memory.test.mjs` | the memory warning with and without history; what a browser remembers of a memory test, a restart and Clear results |
 | `limits.test.mjs` | a zip over 250 MB is read in pieces with low page memory; the memory test at 11, 21 and 41 planes |

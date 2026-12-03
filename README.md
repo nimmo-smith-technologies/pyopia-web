@@ -21,7 +21,7 @@ Early prototype. The page runs PyOPIA in Pyodide 314.0.7, and its browser tests 
 - Sets PyOPIA's holography or SilCam parameters from a form.
 - Processes PGM, PNG and TIFF holograms, or SilCam images (`.silc`, `.bsilc`, `.bmp`), or zips of them, with progress and resume.
 - Optionally classifies SilCam particles with a PyOPIA classifier model, without TensorFlow.
-- Saves a zip with the particle table, size distribution, PyOPIA NetCDF statistics, particle images, settings and software versions.
+- Saves a zip with the particle table, size distribution, PyOPIA NetCDF statistics, particle images, settings and software versions, under a name you choose, in a save dialog where the browser has one.
 - Shows the size distribution on log-log axes and makes montages of the particles.
 - Takes instrument profiles (pixel size, wavelength, file naming) and a separate brand profile (title, logo, colours). Profiles hold data and run no code.
 - Built around PyOPIA pipeline choice: holography and SilCam so far, UVP next.

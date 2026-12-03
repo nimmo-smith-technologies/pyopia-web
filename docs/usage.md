@@ -13,7 +13,12 @@ releases, such as 2.19.0, which had known problems that later releases fixed. Sa
    **About the data (optional).** Title, project, instrument, station, creator, creator email and web address, institution and a licence for the
    results are written into the results file as its descriptive attributes. A blank one is recorded as `NOT_SPECIFIED`. PyOPIA itself
    writes `CC BY-SA 4.0` as the licence when none is given. This page does not: the file states a licence only if you enter one.
-3. **Files.** Pick 8-bit grey PGM, PNG or TIFF files, or a zip. A zip is read in pieces, never loaded whole, and is refused above
+   **Output file name** is not written into the results file. It is the start of the name suggested when you save: the range of files is added,
+   so `survey` gives `survey-1-12.zip`, `survey-1-12-particles.csv` and so on, and a blank box gives `pyopia-web`. Characters a file name cannot
+   hold are left out. Each Save button (the results zip, the CSV files, the plot, the montage and a saved run) opens the browser's save dialog with
+   that name where the browser has one, which is the case in Chromium-based desktop browsers such as Chrome and Edge. Other browsers, such as
+   Firefox and Safari, have no such dialog for a page, so the file downloads under that name to wherever the browser keeps downloads.
+3. **Files.** Pick 8-bit grey PGM, PNG or TIFF files, or a zip, or press Choose a folder to take the images directly in a folder (files in its subfolders are left out, and the page says how many). A zip is read in pieces, never loaded whole, and is refused above
    65,534 entries, 256 MB for one image or 32 GB in all. For PyOPIA's sample data, download
    [`holo_test_data_01.zip`](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0) and choose it here. Files run in
    name order and keep their own names.

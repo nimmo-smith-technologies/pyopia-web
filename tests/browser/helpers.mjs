@@ -50,6 +50,7 @@ export async function closePages() {
 export async function openPage(browser, url, { width = 390 } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
   opened.push(context);
+  await context.addInitScript(() => { delete window.showSaveFilePicker; });        // headless Chromium has a save dialog that no test can answer: files download unless a test brings its own
   const page = await context.newPage();
   const seen = { errors: [], origins: new Set() };
   page.on("pageerror", (e) => seen.errors.push("uncaught: " + e.message));

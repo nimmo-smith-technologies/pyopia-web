@@ -42,12 +42,10 @@ test("12 sample holograms give exactly the results of a native run, with a movin
   // the size distribution can be shown on log-log axes: one point for each size class that has particles
   const dist = golden("sample12", "size_distribution.csv").toString().trim().split("\n").slice(1).map((l) => l.split(","));
   const filled = dist.filter((r) => Number(r[4]) > 0).length;
-  const used = dist.map((r, i) => (Number(r[4]) > 0 ? i : -1)).filter((i) => i >= 0);
-  const gaps = dist.slice(used[0], used[used.length - 1] + 1).some((r) => Number(r[4]) <= 0);      // empty classes between filled ones are left out
   assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart rect, #chart-bars").length), 0, "there is no bar chart");
   assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart circle.pt").length), filled);
   assert.match(await text(p.page, "#chart svg"), /particle size.*per µm per litre/);
-  assert.equal(await p.page.evaluate(() => !document.getElementById("chartnote").hidden), gaps, "the note appears when empty classes lie between filled ones");
+  assert.equal(await p.page.evaluate(() => document.getElementById("chartnote")), null, "there is no explanation under the plot");
   assert.equal(await p.page.evaluate(() => document.querySelectorAll("#chart line.edge").length), 0, "no marks at the size class edges");
   const decadeLabels = () => p.page.evaluate(() => [...document.querySelectorAll('#chart text[text-anchor="middle"]:not([transform])')].map((t) => t.textContent));      // the x-axis labels
   assert.ok((await decadeLabels()).includes("100") && !(await decadeLabels()).includes("1000"), "the decade axis around the sample runs from 10 to 100 µm");
