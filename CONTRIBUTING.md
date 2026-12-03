@@ -74,6 +74,21 @@ node --test "tests/*.test.mjs"
 
 CI runs the same checks, plus a sign-off check on pull requests.
 
+## Releasing
+
+Releases are made by the maintainer. Pushing an annotated tag `vX.Y.Z` on a commit that is on `main` runs the Release workflow. The tag's message
+becomes the release notes, so write them as the message. The workflow:
+
+1. Runs the same checks as CI.
+2. Builds the site with the version from the tag, checking every download against `tools/bundle.json`.
+3. Runs the browser tests.
+4. Packs `pyopia-web-X.Y.Z.zip` (the site, with `LICENSE` and `THIRD_PARTY_LICENSES.md` at its root) and a `SHA256SUMS` file, and checks that
+   `version.json` names the same version and pins as `tools/bundle.json`.
+5. Publishes both files as a GitHub release.
+
+Run it by hand from the Actions tab to rehearse: it stops after step 4 and keeps the zip as a workflow artifact, with version 0.0.0.
+To pack a local build: `python tools/build.py --version X.Y.Z` then `python tools/package_release.py --version X.Y.Z`.
+
 ## Security
 
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in a public issue.
