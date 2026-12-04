@@ -3,9 +3,9 @@
 The site runs these components in the browser. Each is served with its own licence files; this page lists what a build includes.
 Regenerate the package table for a build with `tools/third_party_licenses.py`.
 
-## PyOPIA (pyopia-nst 2.20.0.2)
+## PyOPIA (pyopia-nst 2.20.0.5)
 
-The analysis engine is pyopia-nst 2.20.0.2, https://github.com/nimmo-smith-technologies/pyopia-nst, a build of PyOPIA by Nimmo Smith
+The analysis engine is pyopia-nst 2.20.0.5, https://github.com/nimmo-smith-technologies/pyopia-nst, a build of PyOPIA by Nimmo Smith
 Technologies Limited. It is based on PyOPIA 2.20.0 from https://github.com/SINTEF/pyopia and is licensed BSD-3-Clause. The changes from
 upstream are kept on branches named `feature/<name>` in the pyopia-nst repository. The wheel is copied into the site unmodified, apart from leaving out its tests. Its
 licence file and metadata agree.

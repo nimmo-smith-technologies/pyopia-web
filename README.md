@@ -13,7 +13,7 @@ Live site (planned): https://nimmosmith.co.uk/pyopia-web/
 
 ## Status
 
-The first release, v0.1.0, is being prepared; nothing has been released yet. The page runs pyopia-nst 2.20.0.2 in Pyodide 314.0.7. Its browser tests compare the results with native
+The first release, v0.1.0, is being prepared; nothing has been released yet. The page runs pyopia-nst 2.20.0.5 in Pyodide 314.0.7. Its browser tests compare the results with native
 Python running the same wheel and library versions, on PyOPIA's sample holograms and example SilCam images: the tables, the size distribution
 and the focused images are identical. Reconstruction runs in single precision unless you choose double. Memory and speed were measured in
 desktop Chromium; the phone and tablet results are from an earlier engine, PyOPIA 2.19.0. A workflow builds a release zip from a version tag.

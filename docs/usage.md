@@ -1,7 +1,7 @@
 # Using pyopia-web
 
-The page runs pyopia-nst 2.20.0.2, a build of PyOPIA based on 2.20.0. Results made with it can differ from results made with older PyOPIA
-releases, such as 2.19.0, which had known problems that later releases fixed. Saved results record the distribution, version and wheel hash.
+The page runs pyopia-nst 2.20.0.5, a build of PyOPIA based on 2.20.0. Results made with it can differ from results made with older PyOPIA
+releases, such as 2.19.0, which had known problems that later releases fixed. In particular, from pyopia-nst 2.20.0.4 the Sobel focus function (the default for holograms) returns the intensity of the focused particle, not the image of its edges, so hologram sizes and counts differ from those made with 2.20.0.3 or earlier: on the 12 sample holograms the same run found 47 particles with 2.20.0.5 and 23 with 2.20.0.3. SilCam results are not affected. Saved results record the distribution, version and wheel hash.
 
 ## Steps
 
@@ -64,9 +64,11 @@ and a run gave the same particles as PyOPIA's own pipeline at the same library v
 - **Background.** The default is PyOPIA's moving average of 5 files, with the image divided by it. The first 5 files build it and give no results.
   The same settings as for holograms are offered: other window sizes, a static background from the first files, or from all of them.
   The result depends strongly on the background: with the example images, a background of 1 file gave 894 particles in the 9 images analysed and a background of 5 files gave 101 in 5.
-- **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels), and the background keeps several. Measured in Chromium,
-  with ten example images, the engine's heap peaked at 1,576, 1,794, 2,159 and 2,645 MB with a moving average of 1, 2, 3 and 5 files, and at
-  1,308 MB with a background from all the files (pyopia-nst 2.20.0.2; PyOPIA 2.19.0 gave 1 or 2 MB less at each, so nothing changed). Runs with the classifier were not measured. The page estimates 456 MB + 122 MB x (8 + 2 x window), assuming images of the example size,
+- **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels). Since pyopia-nst 2.20.0.3 the background keeps its frames as 8-bit
+  integers (15 MB each) and sums them exactly, so it needs far less than before. Measured in Chromium on the page's own SilCam test of 2464 x 2056 images,
+  each in a fresh page (the same with 2.20.0.3 and 2.20.0.5), the engine's heap peaked at 1,257 MB with a moving average of 1 to 5 files (the heap grows in steps, so the smaller ones may need less),
+  1,379 MB with 8 files and 1,378 MB with 10. With pyopia-nst 2.20.0.2 the same test peaked at 1,576, 1,794, 2,159 and 2,645 MB with 1, 2, 3 and 5 files.
+  A background from all the files was 1,308 MB with 2.20.0.2 and was not measured again, and runs with the classifier were not measured. The page estimates 456 MB + 122 MB x (6.6 + 0.33 per file beyond 5), assuming images of the example size,
   and warns as it does for holograms. SilCam runs have not been measured on a phone or tablet.
 - **Classification.** Optionally choose a PyOPIA classifier model (a `.keras` file) under Settings. The page does not use Keras. It reads the
   file's configuration and weights as data, refuses a model with any layer or setting it does not compute, and runs the network with NumPy.
@@ -145,7 +147,7 @@ A profile that cannot be read or does not pass the checks is reported on the pag
 
 Reconstruction runs in single precision (float32) unless Settings, Reconstruction, Precision says double (float64, which is what the
 engine does when it is not told otherwise). Single precision takes about half the memory and is faster. It can give slightly different
-numbers: on the 12 sample holograms below (7 analysed, 23 particles) the particle tables from the two precisions are identical, but an earlier
+numbers: on the 12 sample holograms below (7 analysed) the particle tables from the two precisions were identical with 2.20.0.2 (23 particles; not repeated with 2.20.0.5), and an earlier
 check of 35 holograms with a pre-release build of the same code found one particle fewer in 19,924 in single precision, and that was not repeated
 with 2.20.0.2. Use double precision to match results made with PyOPIA's own defaults.
 The engine's `workers` option is not offered: Pyodide has no usable threads, so reconstruction runs on one.
@@ -179,7 +181,7 @@ memory 971 MB, the same sums and particle count as Chromium) and with 21 planes 
 page remembers, in each browser, the most memory a test or run has completed with and the smallest at which one ran out, and warns
 when the settings would need more. Clear results forgets them. Before a browser has run out, it warns above about 1,250 MB.
 
-The browser tests compare the page's results with native Python running the same wheel and library versions. On PyOPIA's sample holograms (12 files, 7 analysed, 23 particles) and on the SilCam example images, the particle table, the size distribution and the focused images are identical.
+The browser tests compare the page's results with native Python running the same wheel and library versions. On PyOPIA's sample holograms (12 files, 7 analysed, 47 particles) and on the SilCam example images, the particle table, the size distribution and the focused images are identical.
 
 ## Build and self-host
 
