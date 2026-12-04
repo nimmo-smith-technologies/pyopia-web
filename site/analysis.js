@@ -190,7 +190,7 @@
   // What this browser has managed, kept between visits so the estimate can say whether a run is likely to fit: `ok` is the most engine memory (MB)
   // a test or run has completed with, `fail` the smallest estimate (MB) at which one ran out. Before there is a failure, the first guess is from a
   // phone that completed a run estimated at about 1,240 MB and crashed at about 1,470 MB. Those estimates followed the engine's memory
-  // closely, and the phone's limit is in memory rather than in estimates, so the figure is kept; it was not measured again with 2.20.0.5.
+  // closely, and the phone's limit is in memory rather than in estimates, so the figure is kept; it was not measured again with 2.20.0.6.
   const MEMORY_KEY = "pyopia-web.memory", FIRST_GUESS_MB = 1250;
   const device = () => local.get(MEMORY_KEY) || {};
   function remember(change) {

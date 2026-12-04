@@ -8,9 +8,9 @@
   "leave_out": ["matplotlib", "contourpy", "cycler", "fonttools", "kiwisolver", "pyparsing"],
   "engine": {
     "distribution": "pyopia-nst",
-    "version": "2.20.0.5",
-    "url": "https://github.com/nimmo-smith-technologies/pyopia-nst/releases/download/2.20.0.5/pyopia_nst-2.20.0.5-py3-none-any.whl",
-    "sha256": "54ac98042809ee1e222025e00353bc247ce74f88eeed6c8ba2530dcc74da4e55"
+    "version": "2.20.0.6",
+    "url": "https://github.com/nimmo-smith-technologies/pyopia-nst/releases/download/2.20.0.6/pyopia_nst-2.20.0.6-py3-none-any.whl",
+    "sha256": "54cec1d08870aefcdfacd93a6d1787cc9e23358fd54b4f94f226c5779518987f"
   },
   "wheels": {
     "toml": {"version": "0.10.2", "sha256": "806143ae5bfb6a3c6e736a764057db0e6a0e05e338b5630894a5f779cabb4f9b"},

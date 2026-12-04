@@ -1,7 +1,7 @@
 # Using pyopia-web
 
-The page runs pyopia-nst 2.20.0.5, a build of PyOPIA based on 2.20.0. Results made with it can differ from results made with older PyOPIA
-releases, such as 2.19.0, which had known problems that later releases fixed. In particular, from pyopia-nst 2.20.0.4 the Sobel focus function (the default for holograms) returns the intensity of the focused particle, not the image of its edges, so hologram sizes and counts differ from those made with 2.20.0.3 or earlier: on the 12 sample holograms the same run found 47 particles with 2.20.0.5 and 23 with 2.20.0.3. SilCam results are not affected. Saved results record the distribution, version and wheel hash.
+The page runs pyopia-nst 2.20.0.6, a build of PyOPIA based on 2.20.0. Results made with it can differ from results made with older PyOPIA
+releases, such as 2.19.0, which had known problems that later releases fixed. In particular, from pyopia-nst 2.20.0.4 the Sobel focus function (the default for holograms) returns the intensity of the focused particle, not the image of its edges, so hologram sizes and counts differ from those made with 2.20.0.3 or earlier: on the 12 sample holograms the same run found 47 particles with 2.20.0.5 and 2.20.0.6 and 23 with 2.20.0.3. SilCam results are not affected. Saved results record the distribution, version and wheel hash.
 
 ## Steps
 
@@ -147,7 +147,7 @@ A profile that cannot be read or does not pass the checks is reported on the pag
 
 Reconstruction runs in single precision (float32) unless Settings, Reconstruction, Precision says double (float64, which is what the
 engine does when it is not told otherwise). Single precision takes about half the memory and is faster. It can give slightly different
-numbers: on the 12 sample holograms below (7 analysed) the particle tables from the two precisions were identical with 2.20.0.2 (23 particles; not repeated with 2.20.0.5), and an earlier
+numbers: on the 12 sample holograms below (7 analysed) the particle tables from the two precisions were identical with 2.20.0.2 (23 particles; not repeated with 2.20.0.6), and an earlier
 check of 35 holograms with a pre-release build of the same code found one particle fewer in 19,924 in single precision, and that was not repeated
 with 2.20.0.2. Use double precision to match results made with PyOPIA's own defaults.
 The engine's `workers` option is not offered: Pyodide has no usable threads, so reconstruction runs on one.

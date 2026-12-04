@@ -1,1 +1,1 @@
-pyopia-nst @ https://github.com/nimmo-smith-technologies/pyopia-nst/releases/download/2.20.0.5/pyopia_nst-2.20.0.5-py3-none-any.whl#sha256=54ac98042809ee1e222025e00353bc247ce74f88eeed6c8ba2530dcc74da4e55
+pyopia-nst @ https://github.com/nimmo-smith-technologies/pyopia-nst/releases/download/2.20.0.6/pyopia_nst-2.20.0.6-py3-none-any.whl#sha256=54cec1d08870aefcdfacd93a6d1787cc9e23358fd54b4f94f226c5779518987f

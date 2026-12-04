@@ -18,9 +18,9 @@ test("the panels are inert until the engine has loaded, then it loads from the p
   await loadEngine(page);
   assert.equal(await page.evaluate(() => document.getElementById("gated").inert), false);
   assert.equal(await page.evaluate(() => document.getElementById("process").disabled), false);
-  assert.match(await text(page, "#enginestate"), /PyOPIA 2\.20\.0\.5 ready/);
+  assert.match(await text(page, "#enginestate"), /PyOPIA 2\.20\.0\.6 ready/);
   assert.match(await text(page, "#timings"), /Pyodide|Libraries.*Python 3\.14/);
-  assert.match(await text(page, "#buildinfo"), /Pyodide 314\.0\.7.*pyopia-nst 2\.20\.0\.5 wheel, SHA-256 54ac98042809/);
+  assert.match(await text(page, "#buildinfo"), /Pyodide 314\.0\.7.*pyopia-nst 2\.20\.0\.6 wheel, SHA-256 54cec1d08870/);
   assertClean(p);
 });
 
