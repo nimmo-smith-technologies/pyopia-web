@@ -102,10 +102,38 @@ def suffixes_for(kind):
     return SILCAM_SUFFIXES if kind == 'silcam' else IMAGE_SUFFIXES
 
 
+STAGE = {}      # file path in the work folder -> the file's bytes, put there by Analysis.stage for the centred background to read once
+
+
+def load_staged(path):
+    """The load function of the centred background step: the image a file's staged bytes hold (the files of a run are not on disk, only
+    placeholders of them are, so the page hands over the bytes of each file before it is wanted). Read once, then forgotten."""
+    data = STAGE.pop(path, None)
+    if data is None:
+        raise ValueError('the file was not staged')
+    name = os.path.basename(path)
+    kind = 'silcam' if os.path.splitext(name)[1].lower() in SILCAM_SUFFIXES else 'holo'
+    reason = problem_with(data, name, kind)
+    if reason:
+        raise ValueError(reason)
+    return read_silcam(data, name) if kind == 'silcam' else read_image(data, name)
+
+
+def raw_files(workdir, b):
+    """Where the run's files are: one folder for all of them, or (centred) a folder for each, so that PyOPIA's sorted file list is the page's order."""
+    return workdir + ('/in/*/*' if b['mode'] == 'centred' else '/in/*')
+
+
 def background_step(b, mode, window, image_source):
-    """The background correction step: none at all (the image goes on as it is), or PyOPIA's own with a moving or a static background."""
+    """The background correction step: none at all (the image goes on as it is), or PyOPIA's own with a moving, centred or static background."""
     if b['mode'] == 'none':
         return {'pipeline_class': 'pyopia.background.CorrectBackgroundNone'}
+    if b['mode'] == 'centred':
+        step = {'pipeline_class': 'pyopia.background.CorrectBackgroundCentred', 'load_function': 'pyopia_web.load_staged',
+                'average_window': int(window), 'divide_bg': bool(b['divide'])}
+        if image_source:
+            step['image_source'] = image_source
+        return step
     step = {'pipeline_class': 'pyopia.background.CorrectBackgroundAccurate', 'bgshift_function': mode, 'average_window': int(window),
             'divide_bg': bool(b['divide'])}
     if image_source:
@@ -121,7 +149,7 @@ def pipeline_settings(s, workdir, classifier=False):
     # "all": one static background made from every selected file before the run, so no file is spent building it
     mode, window = ('pass', 1) if b['mode'] == 'all' else (b['mode'], b['window'])
     return {
-        'general': {'raw_files': workdir + '/in/*', 'pixel_size': float(o['pixel_um']), 'threads': 1},
+        'general': {'raw_files': raw_files(workdir, b), 'pixel_size': float(o['pixel_um']), 'threads': 1},
         'steps': {
             'initial': {'pipeline_class': 'pyopia.instrument.holo.Initial', 'wavelength': float(o['wavelength_nm']), 'n': float(o['n']),
                         'offset': float(o['offset_mm']), 'minZ': float(d['min_z']), 'maxZ': float(d['max_z']), 'stepZ': float(d['step_z'])},
@@ -160,7 +188,7 @@ def silcam_settings(s, workdir, classifier):
         'statextract': {'pipeline_class': 'pyopia.process.CalculateStats', 'export_outputpath': 'rois', 'propnames': PROPS, 'roi_source': 'imref'},
         'output': {'pipeline_class': 'pyopia.io.StatsToDisc', 'output_datafile': workdir + '/out/stats', 'project_metadata_file': workdir + '/metadata.json'},
     })
-    return {'general': {'raw_files': workdir + '/in/*', 'pixel_size': float(o['pixel_um']), 'path_length': float(o['path_length_mm']), 'threads': 1},
+    return {'general': {'raw_files': raw_files(workdir, b), 'pixel_size': float(o['pixel_um']), 'path_length': float(o['path_length_mm']), 'threads': 1},
             'steps': steps}
 
 
@@ -426,7 +454,10 @@ class Analysis:
         self.pipe = pyopia.pipeline.Pipeline(pipeline_settings(settings, workdir, bool(self.labels)))
         self.bg_all = settings['background']['mode'] == 'all'
         # the files that only build the background and give no results: none when it is made from all the files
-        self.n_bg = 0 if self.bg_all or settings['background']['mode'] == 'none' else int(settings['background']['window'])
+        self.centred = settings['background']['mode'] == 'centred'
+        self.n_bg = 0 if self.bg_all or self.centred or settings['background']['mode'] == 'none' else int(settings['background']['window'])
+        STAGE.clear()           # nothing is left over from an earlier run
+        self.names = None       # the names of the run's files in order, which the centred background needs from the start
         self.rows = []          # one entry per file
         self.parts = []         # particle tables, one per analysed file
         self.images = {}        # file index -> PNG bytes of the focused image
@@ -436,6 +467,24 @@ class Analysis:
         self.n_used = 0         # those the pipeline was given: the first n_bg build the background
         self._bgsum, self._bgcount = None, 0
         self.shape = None       # (rows, columns) of the images, read from the first one
+
+    # ---- the centred background ---------------------------------------------------------------------------------------
+    def folder(self, i):
+        return os.path.join(self.work, 'in', f'{i:06d}')
+
+    def plan(self, names):
+        """The names of all the files of the run, in order. The centred background takes each image's neighbours from the whole list, which
+        PyOPIA reads from the files in the work folder, so each gets an empty placeholder there (the bytes come later, from `stage`)."""
+        self.names = [safe_name(n) for n in names]
+        if self.centred:
+            for i, n in enumerate(self.names):
+                os.makedirs(self.folder(i), exist_ok=True)
+                open(os.path.join(self.folder(i), n), 'wb').close()
+
+    def stage(self, i, data):
+        """The bytes of file i, for the centred background to read when file i is a neighbour of an image."""
+        if self.centred and self.names and 0 <= i < len(self.names):
+            STAGE[os.path.join(self.folder(i), self.names[i])] = bytes(data)
 
     # ---- the background ----------------------------------------------------------------------------------------------
     def bg_add(self, data, name):
@@ -539,10 +588,15 @@ class Analysis:
 
     def _analyse(self, name, data, source):
         t = time.perf_counter()
-        path = os.path.join(self.work, 'in', safe_name(name))
+        i = self.n_seen
+        if self.centred:
+            if not self.names or i >= len(self.names) or self.names[i] != safe_name(name):
+                raise ValueError('the centred background needs the list of files (Analysis.plan) before the files are run.')
+            path = os.path.join(self.folder(i), self.names[i])
+        else:
+            path = os.path.join(self.work, 'in', safe_name(name))
         with open(path, 'wb') as fh:
             fh.write(data)
-        i = self.n_seen
         self.n_seen += 1
         building = self.n_used < self.n_bg
         self.n_used += 1
@@ -565,7 +619,10 @@ class Analysis:
                     self.images[i] = buf.getvalue()
                     row['image'] = True
         finally:
-            os.remove(path)
+            if self.centred:                  # the placeholder stays, empty: PyOPIA's list of files is what is in the folder
+                open(path, 'wb').close()
+            else:
+                os.remove(path)
         row['seconds'] = round(time.perf_counter() - t, 3)
         self.rows.append(row)
         if i % 10 == 9:

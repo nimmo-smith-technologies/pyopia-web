@@ -140,3 +140,23 @@ test("choosing other files takes the old results off the page, so they are not s
   assertClean(p);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("a centred background analyses every file, each with a background from its neighbours on both sides", { timeout: 600000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pyopia-web-centred-"));
+  const p = await openPage(browser, site.url);
+  const { page } = p;
+  await loadEngine(page);
+  assert.ok(await page.evaluate(() => [...document.getElementById("set-background-mode").options].some((o) => o.value === "centred")));
+  const files = [0, 1, 2, 3].map((i) => silcamFile(dir, `D20220608T18423${i}.000000.silc`, 96));
+  await page.setInputFiles("#picker", files);
+  await page.waitForFunction(() => /Images are 96 × 96 pixels/.test(document.getElementById("localinfo").textContent), null, { timeout: 120000 });
+  await setSettings(page, { "background.mode": "centred", "background.window": 2 });
+  assert.match(await text(page, "#filesinfo"), /nearest files, before and after it, and every file is analysed/);
+  await page.click("#process");
+  await page.waitForFunction(() => !document.getElementById("results").hidden || !document.getElementById("procerr").hidden, null, { timeout: 300000 });
+  assert.equal(await page.evaluate(() => document.getElementById("procerr").hidden), true, await page.evaluate(() => document.getElementById("procerr").textContent));
+  assert.match(await text(page, "#sumdl"), /4 \(0 built the background, 4 analysed\)/);
+  assert.equal(await page.evaluate(() => document.querySelectorAll("#filetab tbody tr").length), 4);
+  assertClean(p);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

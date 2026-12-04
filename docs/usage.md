@@ -28,7 +28,7 @@ releases, such as 2.19.0, which had known problems that later releases fixed. In
    cannot be analysed, because it is not an 8-bit grey image or has no recording time, is skipped, and the run carries on with the
    next file. Nothing is analysed with an invented time. To include a skipped file, rename it to include its time (for example
    `D20260105T120000.pgm`) or use an instrument profile that describes your file names.
-4. **Process.** Choose the first and last file and a background method: static (the first N usable files), moving average, or all files. Skipped files do not count towards N.
+4. **Process.** Choose the first and last file and a background method: static (the first N usable files), moving average, centred moving average, or all files. Skipped files do not count towards N. With the centred method no file is spent building the background: each file's background is the mean of the N files nearest to it in the list, alternating before and after it (only the side that exists at the start and end), the file itself is not in its own background, and every file is analysed. It needs at least two files. The page hands each file's neighbours to PyOPIA's own centred step (`pyopia.background.CorrectBackgroundCentred`, new in pyopia-nst 2.20.0.3) as it goes, which keeps the 8-bit frames it has read, so each file is read once (from pyopia-nst 2.20.0.5 on; before that PyOPIA's pipeline made the step afresh for every image and each image read its neighbours again).
    Progress is saved in the browser every few files, so a closed tab can resume.
 5. **Results.** View and save one zip: particle table, size distribution, PyOPIA NetCDF statistics (opens with `xarray`), focused
    images, the particle images PyOPIA kept (`rois/`, one file per recording time), the settings and a versions summary. `processing.json` records the pipeline as PyOPIA ran it and, for each page load that
@@ -68,7 +68,7 @@ and a run gave the same particles as PyOPIA's own pipeline at the same library v
   integers (15 MB each) and sums them exactly, so it needs far less than before. Measured in Chromium on the page's own SilCam test of 2464 x 2056 images,
   each in a fresh page (the same with 2.20.0.3 and 2.20.0.5), the engine's heap peaked at 1,257 MB with a moving average of 1 to 5 files (the heap grows in steps, so the smaller ones may need less),
   1,379 MB with 8 files and 1,378 MB with 10. With pyopia-nst 2.20.0.2 the same test peaked at 1,576, 1,794, 2,159 and 2,645 MB with 1, 2, 3 and 5 files.
-  A background from all the files was 1,308 MB with 2.20.0.2 and was not measured again, and runs with the classifier were not measured. The page estimates 456 MB + 122 MB x (6.6 + 0.33 per file beyond 5), assuming images of the example size,
+  A background from all the files was 1,308 MB with 2.20.0.2 and was not measured again, and runs with the classifier and with the centred background were not measured (the page uses the same estimate for the centred background). The page estimates 456 MB + 122 MB x (6.6 + 0.33 per file beyond 5), assuming images of the example size,
   and warns as it does for holograms. SilCam runs have not been measured on a phone or tablet.
 - **Classification.** Optionally choose a PyOPIA classifier model (a `.keras` file) under Settings. The page does not use Keras. It reads the
   file's configuration and weights as data, refuses a model with any layer or setting it does not compute, and runs the network with NumPy.

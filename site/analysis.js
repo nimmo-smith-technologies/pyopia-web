@@ -173,7 +173,7 @@
   // 2.19.0 estimate assumed). The intercepts are raised to 400 and 440 MB so the estimate is above every reading but two, which it is within 5 MB of. A background from all the files
   // measured 487 MB (single) and 620 MB (double) at 11 planes, below the estimate for one background file, so it is counted as one.
   // the files held for the background: all of them make one image (counted as one), none make no background
-  const bgFiles = (s) => (s.background.mode === "all" ? 1 : s.background.mode === "none" ? 0 : s.background.window);
+  const bgFiles = (s) => (s.background.mode === "all" ? 1 : s.background.mode === "none" ? 0 : s.background.window);      // a centred background keeps as many frames as a moving one
   const memoryMb = (s, planes) => {
     const single = s.recon.dtype === "float32", px = IMG.w * IMG.h / 1e6;
     return Math.round((single ? 400 : 440) + (single ? 4.9 : 8.6) * px * planes + 12 * px * bgFiles(s));
@@ -376,7 +376,10 @@
     if (!r) { info.textContent = `Choose files from 1 to ${localEntries.length.toLocaleString()}, with the first no later than the last.`; info.classList.add("bad"); return; }
     let t = `${r.n} file${r.n === 1 ? "" : "s"}. `;
     if (mode === "none") t += "There is no background correction, and every file is analysed.";
-    else if (allMode) t += "The background is the mean of all of them, and every file is analysed.";
+    else if (mode === "centred") {
+      t += `Each file's background is made from the ${w} nearest files, before and after it, and every file is analysed.`;
+      if (r.n < 2) { t += " Choose at least two files."; info.classList.add("bad"); }
+    } else if (allMode) t += "The background is the mean of all of them, and every file is analysed.";
     else {
       t += `The first ${w} build the background, `;
       if (r.n <= w) { t += "so there would be nothing left to analyse. Choose more files or a smaller background window."; info.classList.add("bad"); }
@@ -698,10 +701,11 @@
     showResumeHere(false);
     $("procinfo").textContent = "";
     const { s, errors } = cont ? { s: cont.s, errors: [] } : readSettings();
-    const r = cont ? cont.range : range(), allMode = s.background.mode === "all", noBg = s.background.mode === "none", nbg = allMode || noBg ? 0 : s.background.window;
+    const r = cont ? cont.range : range(), allMode = s.background.mode === "all", noBg = s.background.mode === "none", centred = s.background.mode === "centred", nbg = allMode || noBg || centred ? 0 : s.background.window;
     let problem = errors[0];
     if (!problem && !r) problem = "Choose a valid range of files.";
-    if (!problem && !allMode && !noBg && r.n <= nbg) problem = `The first ${nbg} files build the background, so choose more than ${nbg} files or a smaller background window.`;
+    if (!problem && centred && r.n < 2) problem = "A centred background needs at least two files.";
+    if (!problem && !allMode && !noBg && !centred && r.n <= nbg) problem = `The first ${nbg} files build the background, so choose more than ${nbg} files or a smaller background window.`;
     if (!problem && resume && r.n !== resume.total) problem = "The files selected are not those of the saved run.";
     if (problem) return showError(problem);
     const files = cont ? cont.files : selectedFiles(), silcam = s.instrument.kind === "silcam", planes = silcam ? 0 : nPlanes(s.depth), localNames = files.map((f) => f.local.name);
@@ -720,7 +724,7 @@
       $("procinfo").textContent = cont ? "Carrying on…" : resume ? "Restoring the saved run…" : "Setting up the pipeline…";
       const start = cont ? cont.done : resume ? resume.done : 0;
       if (!cont) {
-        const msg = { type: "begin", settings: s, context: { page_version: build ? build.pyopia_web : null, browser: navigator.userAgent } }, transfer = [];
+        const msg = { type: "begin", names: centred ? files.map((f) => f.name) : null, settings: s, context: { page_version: build ? build.pyopia_web : null, browser: navigator.userAgent } }, transfer = [];
         if (model) { msg.model = model.slice(0); transfer.push(msg.model); }
         held = false;                                    // the engine now holds this run, not the results on show
         if (resume) {
@@ -731,7 +735,7 @@
       }
       // the background: made from all the files, or (resuming) rebuilt from the files just before the stopping point
       const used = resume ? resume.summary.files_table.filter((r) => r.status !== "skipped").map((r) => r.index) : [];      // skipped files built nothing
-      const prime = cont || noBg ? [] : allMode ? span(0, files.length) : resume ? (s.background.mode === "pass" ? used.slice(0, nbg) : used.slice(-nbg)) : [];
+      const prime = cont || noBg || centred ? [] : allMode ? span(0, files.length) : resume ? (s.background.mode === "pass" ? used.slice(0, nbg) : used.slice(-nbg)) : [];
       if (prime.length) {
         for (let k = 0; k < prime.length; k++) {
           if (stopRequested) throw new Error("Stopped while building the background, so there are no results.");
@@ -746,10 +750,17 @@
       $("pbar").max = files.length;
       $("pbar").value = start;
       const t0 = performance.now(), durs = [];
-      let done = start, lastParticles = 0;
+      let done = start, lastParticles = 0, staged = cont ? Math.min(files.length - 1, start - 1 + s.background.window) : -1;      // when carrying on, the neighbours ahead are already there
       for (let i = start; i < files.length; i++) {
         if (stopRequested) break;
         const t1 = performance.now();
+        if (centred) {                                   // the files that may be this one's neighbours go to the engine first (those before it are already there)
+          for (let j = Math.max(staged + 1, i - s.background.window); j <= Math.min(files.length - 1, i + s.background.window); j++) {
+            const sm = await frameMsg(files[j]);
+            await call({ type: "stage", index: j, ...sm.msg }, sm.transfer);
+            staged = j;
+          }
+        }
         const fm = await frameMsg(files[i]);
         const out = await call({ type: "file", name: files[i].name, source: files[i].local.name, ...fm.msg }, fm.transfer);
         track(out);

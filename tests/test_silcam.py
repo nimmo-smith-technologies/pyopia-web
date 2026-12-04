@@ -256,3 +256,29 @@ def test_the_size_of_an_image_is_read_from_its_header():
     assert pyopia_web.image_size(b'P5\n5 4 255\n' + bytes(20), 'D20260105T120000.pgm', 'holo') == [5, 4]
     assert pyopia_web.image_size(b'not an image', 'D20260105T120000.pgm', 'holo') is None
     assert pyopia_web.image_size(b'x', 'D20220608T184237.407722.silc', 'silcam') is None
+
+
+def test_a_centred_background_is_made_from_the_nearest_files_either_side_and_every_file_is_analysed(tmp_path):
+    settings = {**SETTINGS, 'background': {'mode': 'centred', 'window': 3, 'divide': True}}
+    step = pyopia_web.pipeline_settings(settings, '/w')['steps']['correctbackground']
+    assert step == {'pipeline_class': 'pyopia.background.CorrectBackgroundCentred', 'load_function': 'pyopia_web.load_staged', 'average_window': 3,
+                    'divide_bg': True, 'image_source': 'imraw'}
+    assert pyopia_web.pipeline_settings(settings, '/w')['general']['raw_files'] == '/w/in/*/*'
+    n = 7
+    names = [f'D20220608T18423{i}.000000.silc' for i in range(n)]
+    pics = [picture(i, blobs_for(i)) for i in range(n)]
+    images = [pyopia_web.read_silcam(d, nm) for d, nm in zip(pics, names)]
+    a = pyopia_web.Analysis(settings, str(tmp_path / 'w'))
+    a.plan(names)
+    staged = -1
+    for i in range(n):                                       # the page sends the files that may be neighbours before each file
+        for j in range(max(staged + 1, i - 3), min(n - 1, i + 3) + 1):
+            a.stage(j, pics[j])
+            staged = j
+        row = a.run_file(names[i], pics[i])
+        assert row['status'] == 'processed'
+        near = sorted((j for j in range(n) if j != i), key=lambda j: (abs(j - i), j))[:3]
+        assert np.allclose(a.pipe.data['imbg'], np.mean([images[j] for j in near], axis=0), rtol=0, atol=1e-12), i
+    summary, _ = a.finish()
+    assert summary['used_for_background'] == 0 and summary['processed'] == n
+    assert not pyopia_web.STAGE or all(isinstance(v, bytes) for v in pyopia_web.STAGE.values())

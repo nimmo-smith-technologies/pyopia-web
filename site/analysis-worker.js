@@ -182,7 +182,7 @@ def read_input(zip_index, member):
 
 _A = None
 
-def begin(settings_json, resume_json='', context_json='{}'):
+def begin(settings_json, resume_json='', context_json='{}', names_json=''):
     import os
     global _A
     import logging, warnings, shutil
@@ -197,6 +197,8 @@ def begin(settings_json, resume_json='', context_json='{}'):
     if resume_json:
         r = json.loads(resume_json)
         _A.restore(open('/tmp/resume.zip', 'rb').read(), open('/tmp/resume.state', 'rb').read(), r['rows'], r.get('prior_seconds', 0))
+    if names_json:         # the centred background reads each image's neighbours from the whole list of files
+        _A.plan(json.loads(names_json))
 
 def probe(name, kind, zip_index, member):
     import pyopia_web
@@ -214,6 +216,12 @@ def bg_add(name, zip_index, member):
 
 def bg_done():
     _A.bg_done()
+
+def stage_one(i, zip_index, member):
+    try:
+        _A.stage(i, read_input(zip_index, member))
+    except Exception:            # a damaged zip member: it is left out of the backgrounds it would have joined
+        pass
 
 def run_one(name, source, zip_index, member):
     try:
@@ -335,7 +343,8 @@ onmessage = async (e) => {
       py.globals.set("_c", JSON.stringify(m.context || {}));
       try { py.FS.unlink("/tmp/model-run.bin"); } catch (e) { /* none was kept */ }
       if (m.model) py.FS.writeFile("/tmp/model-run.bin", new Uint8Array(m.model));
-      py.runPython("begin(_s, _r, _c)");
+      py.globals.set("_names", m.names ? JSON.stringify(m.names) : "");
+      py.runPython("begin(_s, _r, _c, _names)");
       post({ id: m.id, ok: true, heap: heapMB() });
     } else if (m.type === "scan") {                    // the image members of some zip files chosen on the device
       py.globals.set("_zf", m.files);
@@ -355,6 +364,11 @@ onmessage = async (e) => {
       useInput(m);
       py.globals.set("_name", m.name);
       py.runPython("bg_add(_name, _zi, _zm)");
+      post({ id: m.id, ok: true });
+    } else if (m.type === "stage") {                   // the bytes of a file, kept for the centred background of its neighbours
+      useInput(m);
+      py.globals.set("_si", m.index);
+      py.runPython("stage_one(_si, _zi, _zm)");
       post({ id: m.id, ok: true });
     } else if (m.type === "bgdone") {
       py.runPython("bg_done()");
