@@ -29,5 +29,3 @@ Please do not open a public issue for a security problem. Include the browser, d
 ## Planned
 
 - The first tagged release (v0.1.0) with a checksummed archive. The workflow that builds it is in place; no release has been made yet.
-
-The threat model and decisions will be recorded in `docs/decisions/`.
