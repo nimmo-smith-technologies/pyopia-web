@@ -29,8 +29,9 @@ desktop Chromium; the phone and tablet results are from an earlier engine, PyOPI
 - Takes instrument profiles (pixel size, wavelength, file naming) and a separate brand profile (title, logo, colours). Profiles hold data and run no code.
 - Built around PyOPIA pipeline choice: holography and SilCam so far, UVP next.
 
-PyOPIA's sample holograms are not bundled. Download `holo_test_data_01.zip` from the
-[PyOPIA sample-data release](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0) and open it in the page.
+PyOPIA's sample data are not bundled. The Example data card at the top of the page links to the sample holograms
+(`holo_test_data_01.zip`, from the [PyOPIA sample-data release](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0)), to PyOPIA's
+ten example SilCam images and to its default classifier. Download what you want and choose it in the page.
 
 More in [docs/usage.md](docs/usage.md).
 

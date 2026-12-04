@@ -18,14 +18,14 @@ releases, such as 2.19.0, which had known problems that later releases fixed. In
    hold are left out. Each Save button (the results zip, the CSV files, the plot, the montage and a saved run) opens the browser's save dialog with
    that name where the browser has one, which is the case in Chromium-based desktop browsers such as Chrome and Edge. Other browsers, such as
    Firefox and Safari, have no such dialog for a page, so the file downloads under that name to wherever the browser keeps downloads.
-3. **Files.** Pick 8-bit grey PGM, PNG or TIFF files, or a zip, or press Choose a folder to take the images directly in a folder (files in its subfolders are left out, and the page says how many). A zip is read in pieces, never loaded whole, and is refused above
-   65,534 entries, 256 MB for one image or 32 GB in all. For PyOPIA's sample data, download
-   [`holo_test_data_01.zip`](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0) and choose it here. Files run in
+3. **Files.** Pick 8-bit grey PGM, PNG or TIFF files (holograms; SilCam images are described below), or a zip, or press Choose a folder to take the images directly in a folder (files in its subfolders are left out, and the page says how many). A zip is read in pieces, never loaded whole, and is refused above
+   65,534 entries, 256 MB for one image or 32 GB in all. For PyOPIA's sample data, open the Example data card at the top of the page, which links to the sample holograms
+   ([`holo_test_data_01.zip`](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0)), the SilCam example images and the default classifier, and choose the file here. Files run in
    name order and keep their own names.
 
    PyOPIA reads each recording time from the image itself where it is embedded (as in PyOPIA's sample holograms), else from a
    `D<yyyymmddThhmmss>` file name. A time found by an instrument profile's name pattern is passed to PyOPIA in that form. A file that
-   cannot be analysed, because it is not an 8-bit grey image or has no recording time, is skipped, and the run carries on with the
+   cannot be analysed, because it is a hologram that is not an 8-bit grey image or has no recording time, is skipped, and the run carries on with the
    next file. Nothing is analysed with an invented time. To include a skipped file, rename it to include its time (for example
    `D20260105T120000.pgm`) or use an instrument profile that describes your file names.
 4. **Process.** Choose the first and last file and a background method: static (the first N usable files), moving average, centred moving average, or all files. Skipped files do not count towards N. With the centred method no file is spent building the background: each file's background is the mean of the N files nearest to it in the list, alternating before and after it (only the side that exists at the start and end), the file itself is not in its own background, and every file is analysed. It needs at least two files. The page hands each file's neighbours to PyOPIA's own centred step (`pyopia.background.CorrectBackgroundCentred`, new in pyopia-nst 2.20.0.3) as it goes, which keeps the 8-bit frames it has read, so each file is read once (from pyopia-nst 2.20.0.5 on; before that PyOPIA's pipeline made the step afresh for every image and each image read its neighbours again).
@@ -149,10 +149,10 @@ Reconstruction runs in single precision (float32) unless Settings, Reconstructio
 engine does when it is not told otherwise). Single precision takes about half the memory and is faster. It can give slightly different
 numbers: on the 12 sample holograms below (7 analysed) the particle tables from the two precisions were identical with 2.20.0.2 (23 particles; not repeated with 2.20.0.6), and an earlier
 check of 35 holograms with a pre-release build of the same code found one particle fewer in 19,924 in single precision, and that was not repeated
-with 2.20.0.2. Use double precision to match results made with PyOPIA's own defaults.
+with pyopia-nst. Use double precision to match results made with PyOPIA's own defaults.
 The engine's `workers` option is not offered: Pyodide has no usable threads, so reconstruction runs on one.
 
-Measured in headless Chromium 153 on Linux with pyopia-nst 2.20.0.2 in Pyodide 314.0.7 (Python 3.14.2, numpy 2.4.6, scipy 1.18.0,
+Measured in headless Chromium 153 on Linux with pyopia-nst 2.20.0.2 (not measured again with 2.20.0.6) in Pyodide 314.0.7 (Python 3.14.2, numpy 2.4.6, scipy 1.18.0,
 scikit-image 0.26.0, pandas 3.0.2, xarray 2026.2.0), on a synthetic 1600 x 1200 hologram. The last column is the same reconstruction and
 focus run natively in double precision with the same wheel (Python 3.14.10, numpy 2.4.6). Each figure is one run.
 
@@ -173,7 +173,7 @@ That is 4.9 or 8.6 bytes per pixel per plane and 12 bytes per pixel for each bac
 assumed. The page's estimate uses these fits (16 runs, one each), and is above every reading but two, which it is within 5 MB of. The readings departed
 from the fits by up to 34 MB, so treat the estimate as good to about that much.
 
-The next paragraph was measured with PyOPIA 2.19.0 and has not been repeated with 2.20.0.2.
+The next paragraph was measured with PyOPIA 2.19.0 and has not been repeated with pyopia-nst.
 
 Measured on an iPhone 18 Pro (iOS 27.0.1, Safari 27) with PyOPIA 2.19.0: the memory test with 11 planes of 1600 x 1200 completed (engine
 memory 971 MB, the same sums and particle count as Chromium) and with 21 planes the page did not finish. A real run with a 4 mm step (14 planes, moving-average background) completed and matched native Python; a 3 mm step (18 planes) crashed the tab. On an iPad Air (4th generation, iOS 26.7.2, Safari 26) 11 and 21 planes completed
