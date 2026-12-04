@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chromium, serve, openPage, closePages, assertClean, loadEngine, setSettings, frames, text } from "./helpers.mjs";
+import { chromium, serve, openPage, closePages, assertClean, loadEngine, setSettings, chooseFiles, waitForRun, frames, text } from "./helpers.mjs";
 
 let site, browser;
 before(async () => { site = await serve(); browser = await chromium.launch(); });
@@ -159,4 +159,25 @@ test("a centred background analyses every file, each with a background from its 
   assert.equal(await page.evaluate(() => document.querySelectorAll("#filetab tbody tr").length), 4);
   assertClean(p);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("files chosen or dropped while a run is going are refused, and the run finishes with its own files", { timeout: 600000 }, async () => {
+  const p = await openPage(browser, site.url);
+  const { page } = p;
+  await loadEngine(page);
+  const all = frames();
+  await chooseFiles(page, all.slice(0, 3), 3);
+  await setSettings(page, { "background.window": 1 });
+  await page.click("#process");
+  await page.waitForFunction(() => !document.getElementById("cancel").hidden);          // the run is going
+  await page.setInputFiles("#picker", all.slice(5, 7));
+  await page.waitForFunction(() => /Wait for the run or test to finish/.test(document.getElementById("localinfo").textContent));
+  assert.match(await text(page, "#localinfo"), /3 frames/, "the files in use are still described");
+  assert.equal(await page.evaluate(() => document.getElementById("results").hidden), true, "the results of the run in progress are not touched");
+  assert.equal(await waitForRun(page), "");
+  assert.match(await text(page, "#sumdl"), /3 \(1 built the background, 2 analysed\)/);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#filetab tbody tr td.name")].map((e) => e.textContent)), all.slice(0, 3).map((f) => path.basename(f).replace(/\.[^.]+$/, "")));
+  // when the run is over, other files can be chosen again
+  await chooseFiles(page, all.slice(7, 9), 2);
+  assertClean(p);
 });

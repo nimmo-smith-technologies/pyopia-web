@@ -422,7 +422,14 @@
     derived();
     return target;
   }
+  // keepResults is set only when PyOPIA is restarted for a memory test and the files already chosen are read again
   async function chooseLocal(fileList, inSubfolders = 0, keepResults = false) {
+    if (busy && !keepResults) {                        // a run or test is reading the files chosen already: other files would pull them from under it
+      const info = $("localinfo"), wait = "Wait for the run or test to finish before choosing other files.";
+      if (!info.textContent.startsWith(wait)) info.textContent = wait + " " + info.textContent;      // above the description of the files in use
+      setTimeout(() => { if (info.textContent.startsWith(wait)) info.textContent = info.textContent.slice(wait.length + 1); }, 6000);
+      return;
+    }
     const files = [...fileList];
     const left = inSubfolders ? ` ${inSubfolders.toLocaleString()} file${inSubfolders === 1 ? "" : "s"} in subfolders ${inSubfolders === 1 ? "was" : "were"} left out.` : "";
     const info = $("localinfo");
