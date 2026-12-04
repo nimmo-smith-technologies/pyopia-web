@@ -9,11 +9,11 @@ The analysis engine is [pyopia-nst](https://github.com/nimmo-smith-technologies/
 A light companion to [pyopia-gui](https://github.com/nimmo-smith-technologies/pyopia-gui), which runs PyOPIA through Docker and
 suits large jobs. Use pyopia-web for quick looks, checking settings, teaching, and laptops, tablets and phones.
 
-Live site (planned): https://nimmosmith.co.uk/pyopia-web/
+Live site: https://nimmosmith.co.uk/pyopia-web/
 
 ## Status
 
-The first release, v0.1.0, is being prepared; nothing has been released yet. The page runs pyopia-nst 2.20.0.6 in Pyodide 314.0.7. Its browser tests compare the results with native
+The first release is [v0.1.0](https://github.com/nimmo-smith-technologies/pyopia-web/releases/tag/v0.1.0): a zip of the site with a checksum file, which you can serve yourself (see [docs/usage.md](docs/usage.md)). The page runs pyopia-nst 2.20.0.6 in Pyodide 314.0.7. Its browser tests compare the results with native
 Python running the same wheel and library versions, on PyOPIA's sample holograms and example SilCam images: the tables, the size distribution
 and the focused images are identical. Reconstruction runs in single precision unless you choose double. Memory and speed were measured in
 desktop Chromium; the phone and tablet results are from an earlier engine, PyOPIA 2.19.0. A workflow builds a release zip from a version tag.
