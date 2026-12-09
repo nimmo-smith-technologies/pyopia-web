@@ -67,9 +67,9 @@ and a run gave the same particles as PyOPIA's own pipeline at the same library v
 - **Memory.** Each image is held as three float64 planes (122 MB at 2464 x 2056 pixels). Since pyopia-nst 2.20.0.3 the background keeps its frames as 8-bit
   integers (15 MB each) and sums them exactly, so it needs far less than before. Measured in Chromium on the page's own SilCam test of 2464 x 2056 images,
   each in a fresh page (the same with 2.20.0.3 and 2.20.0.5), the engine's heap peaked at 1,257 MB with a moving average of 1 to 5 files (the heap grows in steps, so the smaller ones may need less),
-  1,379 MB with 8 files and 1,378 MB with 10. With pyopia-nst 2.20.0.2 the same test peaked at 1,576, 1,794, 2,159 and 2,645 MB with 1, 2, 3 and 5 files.
-  A background from all the files was 1,308 MB with 2.20.0.2 and was not measured again, and runs with the classifier and with the centred background were not measured (the page uses the same estimate for the centred background). The page estimates 456 MB + 122 MB x (6.6 + 0.33 per file beyond 5), assuming images of the example size,
-  and warns as it does for holograms. SilCam runs have not been measured on a phone or tablet.
+  1,379 MB with 8 files and 1,378 MB with 10. Real runs of PyOPIA's ten example images on the live page (2.20.0.6, each in a fresh page) peaked higher, at 1,429, 1,429, 1,566, 1,444 and 1,581 MB with 1, 2, 3, 5 and 8 files, so the page's estimate adds 310 MB to the test's fit. With pyopia-nst 2.20.0.2 the same test peaked at 1,576, 1,794, 2,159 and 2,645 MB with 1, 2, 3 and 5 files.
+  A background from all the files was 1,308 MB with 2.20.0.2 and was not measured again, and runs with the classifier and with the centred background were not measured (the page uses the same estimate for the centred background). The page estimates 766 MB + 122 MB x (6.6 + 0.33 per file beyond 5), assuming images of the example size,
+  and warns as it does for holograms. SilCam runs have not been measured on a phone or tablet, and at about 1.4 to 1.6 GB they may not fit on one.
 - **Classification.** Optionally choose a PyOPIA classifier model (a `.keras` file) under Settings. The page does not use Keras. It reads the
   file's configuration and weights as data, refuses a model with any layer or setting it does not compute, and runs the network with NumPy.
   It reproduced PyOPIA's own classifier (TensorFlow 2.21.0, Keras 3.15.1) to within 2e-6 in probability, and gave the same class for every one of 162 test
@@ -179,7 +179,7 @@ Measured on an iPhone 18 Pro (iOS 27.0.1, Safari 27) with PyOPIA 2.19.0: the mem
 memory 971 MB, the same sums and particle count as Chromium) and with 21 planes the page did not finish. A real run with a 4 mm step (14 planes, moving-average background) completed and matched native Python; a 3 mm step (18 planes) crashed the tab. On an iPad Air (4th generation, iOS 26.7.2, Safari 26) 11 and 21 planes completed
 (971 and 1585 MB, with the same sums, particle counts and engine memory as Chromium) and 41 planes did not finish. The same iPad completed a real run with a 3 mm step (18 planes, moving-average background) that matched native Python byte for byte in the tables and focused images. Memory varies, so the
 page remembers, in each browser, the most memory a test or run has completed with and the smallest at which one ran out, and warns
-when the settings would need more. Clear results forgets them. Before a browser has run out, it warns above about 1,250 MB.
+when the settings would need more. Clear results forgets them. Before a browser has run out, it warns above about 1,250 MB, or 2,000 MB in a desktop browser that reports 8 GB or more of memory.
 
 The browser tests compare the page's results with native Python running the same wheel and library versions. On PyOPIA's sample holograms (12 files, 7 analysed, 47 particles) and on the SilCam example images, the particle table, the size distribution and the focused images are identical.
 

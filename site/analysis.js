@@ -182,16 +182,20 @@
   // the background's frames as 8-bit integers, a moving average of 1 to 5 files peaked at 1,257 MB in Chromium (each measured in a fresh page,
   // on the page's own SilCam test of 2464 x 2056 images), 8 files at 1,379 MB and 10 files at 1,378 MB. The heap grows in steps, so the smaller
   // backgrounds may need less than the figure; it is the same for all of them. With 2.20.0.2 the peaks were 1,576 / 1,794 / 2,159 / 2,645 MB at 1 / 2 / 3 / 5 files.
-  // The fit is 456 MB + F * (6.6 + 0.33 per file beyond 5), a little high beyond 8 files. A background from all the files was 1,308 MB with 2.20.0.2 and was not
-  // measured again. Runs with the classifier were not measured. The size of the example images is assumed, and stated beside the estimate.
+  // The fit to that test is 456 MB + F * (6.6 + 0.33 per file beyond 5), a little high beyond 8 files. Real runs of PyOPIA's ten example images (5 runs on the
+  // live page, 2.20.0.6) peaked at 1,429 MB (1 and 2 files), 1,566 (3), 1,444 (5) and 1,581 (8): 170 to 320 MB above the test, so 310 MB is added to the base.
+  // A background from all the files was 1,308 MB with 2.20.0.2 and was not measured again. Runs with the classifier were not measured.
+  // The size of the example images is assumed, and stated beside the estimate.
   const SIL = { w: 2464, h: 2056 };
-  const silcamMb = (s) => Math.round(456 + (24 * SIL.w * SIL.h / 1e6) * (s.background.mode === "all" ? 6.6 : 6.6 + 0.33 * Math.max(0, bgFiles(s) - 5)));
+  const silcamMb = (s) => Math.round(766 + (24 * SIL.w * SIL.h / 1e6) * (s.background.mode === "all" ? 6.6 : 6.6 + 0.33 * Math.max(0, bgFiles(s) - 5)));
 
   // What this browser has managed, kept between visits so the estimate can say whether a run is likely to fit: `ok` is the most engine memory (MB)
   // a test or run has completed with, `fail` the smallest estimate (MB) at which one ran out. Before there is a failure, the first guess is from a
   // phone that completed a run estimated at about 1,240 MB and crashed at about 1,470 MB. Those estimates followed the engine's memory
   // closely, and the phone's limit is in memory rather than in estimates, so the figure is kept; it was not measured again with 2.20.0.6.
-  const MEMORY_KEY = "pyopia-web.memory", FIRST_GUESS_MB = 1250;
+  // A desktop browser that reports 8 GB or more has completed runs of 1.9 GB and more, so its first guess is 2,000 MB; any other browser keeps 1,250 MB.
+  const MEMORY_KEY = "pyopia-web.memory";
+  const firstGuessMb = () => (navigator.deviceMemory >= 8 && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent) ? 2000 : 1250);
   const device = () => local.get(MEMORY_KEY) || {};
   function remember(change) {
     const d = device();
@@ -219,7 +223,7 @@
     const known = device(), less = silcam ? "a smaller background window" : "fewer planes (a larger step or a shorter depth)";
     let warning = "";
     if (known.fail != null && mem >= known.fail) warning = ` A run in this browser ran out of memory at about ${known.fail} MB, so this will probably not fit. Use ${less}.`;
-    else if (known.fail == null && mem > Math.max(FIRST_GUESS_MB, known.ok || 0)) warning = ` That may not fit in this browser. ${less[0].toUpperCase() + less.slice(1)} uses less memory.`;
+    else if (known.fail == null && mem > Math.max(firstGuessMb(), known.ok || 0)) warning = ` That may not fit in this browser. ${less[0].toUpperCase() + less.slice(1)} uses less memory.`;
     d.classList.toggle("warn", warning !== "");
     // flag the Settings card from what this browser has managed: over (a run ran out at or below this), tight (the first guess is exceeded),
     // fits (a test or run has completed with at least this much), or unflagged when nothing is known
