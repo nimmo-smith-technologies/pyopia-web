@@ -1,5 +1,7 @@
 # pyopia-web
 
+<img src="site/logo.svg" alt="pyopia-web logo" width="96" align="right">
+
 [PyOPIA](https://github.com/SINTEF/pyopia) in your browser. No server, no Docker, no install. The analysis runs on your own
 device in [Pyodide](https://pyodide.org) (Python compiled to WebAssembly), and your images stay on it.
 
