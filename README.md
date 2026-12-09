@@ -9,7 +9,7 @@ The analysis engine is [pyopia-nst](https://github.com/nimmo-smith-technologies/
 [SINTEF's PyOPIA](https://github.com/SINTEF/pyopia) 2.20.0. The page shows the exact version and wheel hash it runs.
 
 A light companion to [pyopia-gui](https://github.com/nimmo-smith-technologies/pyopia-gui), which runs PyOPIA through Docker and
-suits large jobs. Use pyopia-web for quick looks, checking settings, teaching, and laptops, tablets and phones.
+suits large jobs. Use pyopia-web for quick looks, checking settings and teaching, on laptops and desktops and, for small hologram jobs, on tablets and phones. SilCam runs need about 1.4 to 1.6 GB of memory and have not been tried on a tablet or phone.
 
 Live site: https://nimmosmith.co.uk/pyopia-web/
 

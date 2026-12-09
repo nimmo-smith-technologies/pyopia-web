@@ -19,5 +19,10 @@ for (const [name, size, markup] of icons) {
   fs.writeFileSync(path.join(site, name), await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } }));
   await page.close();
 }
+// the card shown when a link to the page or the repository is shared (1280 x 640, the size GitHub asks for)
+const card = await browser.newPage({ viewport: { width: 1280, height: 640 } });
+await card.setContent(`<style>html,body{margin:0}body{width:1280px;height:640px;background:#264653;color:#fff;font-family:"Noto Sans","DejaVu Sans",Arial,sans-serif;display:flex;align-items:center;padding:0 110px;box-sizing:border-box;gap:70px}
+svg{width:260px;height:260px;flex:none}h1{font-size:96px;margin:0 0 14px}p{font-size:40px;margin:0;line-height:1.3;color:#e9f1f0}p+p{margin-top:22px;font-size:32px;color:#bcd3d0}</style>${svg}<div><h1>pyopia-web</h1><p>PyOPIA in your browser</p><p>Holograms and SilCam images. Nothing to install, and your images stay on your device.</p></div>`);
+fs.writeFileSync(path.join(site, "preview.png"), await card.screenshot());
 await browser.close();
-console.log("wrote", icons.map((i) => i[0]).join(", "));
+console.log("wrote", icons.map((i) => i[0]).concat("preview.png").join(", "));
