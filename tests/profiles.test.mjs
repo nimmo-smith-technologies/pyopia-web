@@ -45,6 +45,12 @@ test("values outside the schema limits, of the wrong type or not in a list are r
   }
 });
 
+test("a profile may name its button, in up to 40 characters of text", () => {
+  assert.equal(P.validateInstrument(instrument({ button: "Use the lab settings" }), fields).profile.button, "Use the lab settings");
+  assert.equal(P.validateInstrument(instrument(), fields).profile.button, "", "without it the page keeps its own wording");
+  for (const v of ["", "x".repeat(41), 5, ["a"]]) assert.equal(P.validateInstrument(instrument({ button: v }), fields).ok, false, JSON.stringify(v));
+});
+
 test("text settings are accepted when plain and within their length, and rejected otherwise", () => {
   const ok = P.validateInstrument(instrument({ settings: { "metadata.instrument": "Rig 7" } }), fields);
   assert.equal(ok.ok, true);

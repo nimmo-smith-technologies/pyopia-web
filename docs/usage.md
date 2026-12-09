@@ -104,7 +104,7 @@ in the header, which links to PyOPIA's sample files. For example `{ "instruments
 An unknown name is ignored and reported on the page, as for `"kinds"`. Without `"hide"` nothing changes.
 
 **Instrument profile.** Defaults for one data source, offered through one "Use example settings" button in Settings, which applies the profile for the kind of images chosen (a profile named in the address takes precedence). It can also say how the recording
-time is written in file names. The profile name is saved with each result, with a flag if the values were changed afterwards.
+time is written in file names. The optional `"button"` (up to 40 characters) replaces the button's wording, "Use example settings". The profile name is saved with each result, with a flag if the values were changed afterwards.
 
 ```json
 {
@@ -112,6 +112,7 @@ time is written in file names. The profile name is saved with each result, with 
   "id": "example",
   "label": "Example instrument",
   "note": "Shown under the buttons.",
+  "button": "Use the example's settings",
   "settings": { "optics.pixel_um": 3, "optics.wavelength_nm": 650, "depth.step_z": 0.25 },
   "filenames": [
     { "pattern": "^frame_(?<date>\\d{8})T(?<time>\\d{6})_(?<ms>\\d{3})ms\\.tiff?$", "time": "date+time+ms" }

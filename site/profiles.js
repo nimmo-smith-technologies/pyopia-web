@@ -48,6 +48,7 @@
     if (typeof p.id !== "string" || !ID.test(p.id)) errors.push('"id" must be 1 to 40 lower-case letters, digits, "-" or "_"');
     if (!text(p.label, 60)) errors.push('"label" must be text of up to 60 characters');
     if (p.note != null && !text(p.note, 300)) errors.push('"note" must be text of up to 300 characters');
+    if (p.button != null && !text(p.button, 40)) errors.push('"button" must be text of up to 40 characters');
     const byKey = new Map(fields.map((f) => [f.key, f]));
     if (p.settings != null && (typeof p.settings !== "object" || Array.isArray(p.settings))) errors.push('"settings" must be an object');
     else for (const [k, v] of Object.entries(p.settings || {})) {
@@ -74,7 +75,7 @@
       if (missing.length) errors.push(`${where}: the pattern needs the named groups ${missing.join(", ")}`);
       else filenames.push({ re, time: e.time });
     });
-    return errors.length ? { ok: false, errors, ignored } : { ok: true, profile: { id: p.id, label: p.label, note: p.note || "", settings, filenames }, errors, ignored };
+    return errors.length ? { ok: false, errors, ignored } : { ok: true, profile: { id: p.id, label: p.label, note: p.note || "", button: p.button || "", settings, filenames }, errors, ignored };
   }
 
   // pageBase: the absolute URL of the folder holding the page; the logo must lie inside it

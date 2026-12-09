@@ -84,3 +84,13 @@ test("hide in the index leaves out the Example data card, and an unknown name ch
   const { p: none } = await open("kinds-both");
   assert.equal(await shown(none), true, "without hide nothing changes");
 });
+
+test("a profile can name the example button, and without a name the button keeps its wording", { timeout: 60000 }, async () => {
+  const label = (p) => p.page.evaluate(() => document.getElementById("useexample").textContent);
+  const { p, state } = await open("button-label");
+  assert.equal(state.exampleEnabled, true);
+  assert.equal(await label(p), "Use the lab settings");
+  assertClean(p);
+  const { p: plain } = await open("kinds-both");
+  assert.equal(await label(plain), "Use example settings");
+});

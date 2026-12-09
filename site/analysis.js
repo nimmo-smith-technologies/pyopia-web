@@ -286,7 +286,11 @@
     const fits = exampleProfiles.filter((e) => !e.kind || e.kind === kind);
     return fits.find((e) => e.fromAddress) || fits[0] || null;
   }
-  function syncExample() { $("useexample").disabled = !exampleFor(kindNow()); }
+  function syncExample() {
+    const e = exampleFor(kindNow());
+    $("useexample").disabled = !e;
+    $("useexample").textContent = (e && e.profile.button) || "Use example settings";      // the profile may name its own button
+  }
   $("useexample").addEventListener("click", () => { const e = exampleFor(kindNow()); if (e) applyProfile(e.profile); });
   async function loadProfiles() {
     const problems = [], seen = new Set();

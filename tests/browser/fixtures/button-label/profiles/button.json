@@ -1,0 +1,8 @@
+{
+  "kind": "instrument",
+  "id": "button-test",
+  "label": "Button test",
+  "button": "Use the lab settings",
+  "note": "A profile that names its button.",
+  "settings": { "optics.pixel_um": 4.4 }
+}
