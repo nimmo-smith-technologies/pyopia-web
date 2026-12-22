@@ -1,7 +1,7 @@
 # Using pyopia-web
 
-The page runs pyopia-nst 2.20.0.6, a build of PyOPIA based on 2.20.0. Results made with it can differ from results made with older PyOPIA
-releases, such as 2.19.0, which had known problems that later releases fixed. In particular, from pyopia-nst 2.20.0.4 the Sobel focus function (the default for holograms) returns the intensity of the focused particle, not the image of its edges, so hologram sizes and counts differ from those made with 2.20.0.3 or earlier: on the 12 sample holograms the same run found 47 particles with 2.20.0.5 and 2.20.0.6 and 23 with 2.20.0.3. SilCam results are not affected. Saved results record the distribution, version and wheel hash.
+The page runs pyopia-nst 2.20.0.7, a build of PyOPIA based on 2.20.0. Results made with it can differ from results made with older PyOPIA
+releases, such as 2.19.0, which had known problems that later releases fixed. In particular, from pyopia-nst 2.20.0.4 the Sobel focus function (the default for holograms) returns the intensity of the focused particle, not the image of its edges, so hologram sizes and counts differ from those made with 2.20.0.3 or earlier: on the 12 sample holograms the same run found 47 particles with 2.20.0.5, 2.20.0.6 and 2.20.0.7 and 23 with 2.20.0.3. SilCam results are not affected. Saved results record the distribution, version and wheel hash.
 
 ## Steps
 
@@ -23,7 +23,7 @@ releases, such as 2.19.0, which had known problems that later releases fixed. In
    ([`holo_test_data_01.zip`](https://github.com/SINTEF/pyopia/releases/tag/sample-data_v2.0.0)), the SilCam example images and the default classifier, and choose the file here. Files run in
    name order and keep their own names.
 
-   PyOPIA reads each recording time from the image itself where it is embedded (as in PyOPIA's sample holograms), else from a
+   PyOPIA reads each recording time from the image itself where it is embedded (as in PyOPIA's sample holograms, or, for a TIFF, in its ImageDescription as `unix_ts=<seconds since 1970, UTC>`, from pyopia-nst 2.20.0.7), else from a
    `D<yyyymmddThhmmss>` file name. A time found by an instrument profile's name pattern is passed to PyOPIA in that form. A file that
    cannot be analysed, because it is a hologram that is not an 8-bit grey image or has no recording time, is skipped, and the run carries on with the
    next file. Nothing is analysed with an invented time. To include a skipped file, rename it to include its time (for example
