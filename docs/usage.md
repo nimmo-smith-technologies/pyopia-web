@@ -184,6 +184,24 @@ when the settings would need more. Clear results forgets them. Before a browser 
 
 The browser tests compare the page's results with native Python running the same wheel and library versions. On PyOPIA's sample holograms (12 files, 7 analysed, 47 particles) and on the SilCam example images, the particle table, the size distribution and the focused images are identical.
 
+## Use in a frame
+
+An application can show the page in a frame and give it settings and files. The page must be served at the same address (origin)
+as the application, and the application adds `?embed=1` to the page's address. The page then leaves out its title bar, theme switch
+and GitHub button, takes the colours the application gives and reports its height. The footer stays, with the licence and engine
+notices. Without `?embed=1`, or when the page is not in a frame, nothing changes.
+
+The application and the page exchange messages with `postMessage`. The page takes a message only from the window that holds the
+frame, at its own origin, and sends only to that window.
+
+| Message | Sent by | Content |
+| --- | --- | --- |
+| `pyopia-web:ready` | page | the page can take messages |
+| `pyopia-web:height` | page | `{height}`, the page's height in pixels; sent again when it changes |
+| `pyopia-web:theme` | application | `{scheme: "light" or "dark", colors: {…}}`; the colour names are `bg`, `card`, `text`, `muted`, `line`, `heading`, `accent`, `accent-hover`, `accent-text` and `bad`, each as `#rrggbb`; other names and values are ignored |
+| `pyopia-web:settings` | application | `{settings: {"optics.pixel_um": 3, …}}`, using the setting names of the settings file (`settings.json` in the results zip); other names, and values of the wrong kind for the setting, are ignored; the kind of images is set first |
+| `pyopia-web:files` | application | `{files: [File, …]}`, chosen as with Choose files; the page loads the engine first if needed, and gives the settings again once it has read the files, because choosing files of a kind resets that kind's defaults |
+
 ## Build and self-host
 
 `python tools/build.py` writes the whole site to `dist/`: the page, and the engine (Pyodide, its packages and PyOPIA) in

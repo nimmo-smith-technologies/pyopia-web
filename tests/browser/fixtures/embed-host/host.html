@@ -1,0 +1,14 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Nimmo Smith Technologies Limited -->
+<meta charset="utf-8">
+<title>A page that holds pyopia-web in a frame (for tests/browser/embed.test.mjs)</title>
+<iframe id="frame" style="width: 900px; height: 700px; border: 0"></iframe>
+<iframe id="other" srcdoc="<p>another frame</p>" style="width: 100px; height: 50px"></iframe>
+<script>
+  // what the frame says is kept for the test to read
+  window.got = [];
+  window.addEventListener("message", (e) => { if (e.source === document.getElementById("frame").contentWindow) window.got.push(e.data); });
+  window.open_ = (src) => new Promise((resolve) => { const f = document.getElementById("frame"); f.onload = resolve; f.src = src; });
+  window.send = (message) => document.getElementById("frame").contentWindow.postMessage(message, location.origin);
+</script>

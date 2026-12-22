@@ -107,3 +107,8 @@ button.secondary[aria-pressed="true"] { background: var(--line); border-color: v
 #settings[data-memory="fits"] { border-color: var(--accent); border-width: 2px; }
 header.top > details.card { flex: 1 1 100%; margin: 4px 0 0; }
 #exampledata > p.muted { margin-top: 18px; }
+
+/* embedded in another page (?embed=1, see embed.js): no title bar, the host's page frame, colours and width */
+html.embedded body { background: transparent; }
+html.embedded header.top { display: none; }
+html.embedded main, html.embedded footer { max-width: none; padding-left: 0; padding-right: 0; }
